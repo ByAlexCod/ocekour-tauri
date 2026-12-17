@@ -4,6 +4,12 @@
 
 ## 2.4.0
 
+**S3 : recherche dans les noms**
+
+- La recherche de l'explorateur S3 trouve les noms qui **contiennent** le texte (et plus
+  seulement ceux qui commencent par lui), sans tenir compte de la casse, avec les jokers `*` et
+  `%` ; même chose pour l'outil MCP `s3_lister`. Gros dossiers : **Chercher plus loin**.
+
 **Copier des logs dans le presse-papiers**
 
 - **Copier tout** (barre de l'onglet) : toutes les lignes chargées dans l'onglet, d'un clic,

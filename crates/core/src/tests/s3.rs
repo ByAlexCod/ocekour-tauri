@@ -64,7 +64,7 @@ async fn s3_serveur_compatible() {
     let buckets: Vec<String> = s3::list_buckets(&conn, "test-secret").await.unwrap().into_iter().map(|b| b.id).collect();
     assert!(buckets.contains(&bucket) && buckets.contains(&"manuel".to_string()));
 
-    // Dossiers puis fichiers, marqueur ignoré, recherche par préfixe.
+    // Dossiers puis fichiers, marqueur ignoré, recherche « contient ».
     let root = s3::list_folder(&client, &bucket, "", "", None).await.unwrap();
     let got: Vec<String> = root.entries.iter().map(|e| format!("{}:{}", e.kind, e.name)).collect();
     assert_eq!(got, vec!["folder:logs", "folder:vide", "file:binaire.bin", "file:gros.txt", "file:image.png"]);
@@ -73,8 +73,16 @@ async fn s3_serveur_compatible() {
     assert!(big.modified.as_ref().unwrap().ends_with('Z'));
     assert!(names(&client, &bucket, "vide/").await.is_empty());
     assert_eq!(names(&client, &bucket, "logs/2026/").await, vec!["app.log", "app.log.gz"]);
-    let search = s3::list_folder(&client, &bucket, "logs/", "re", None).await.unwrap();
-    assert_eq!(search.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), vec!["readme.txt"]);
+    let found = |prefix: &'static str, search: &'static str| {
+        let (client, bucket) = (&client, &bucket);
+        async move { s3::list_folder(client, bucket, prefix, search, None).await.unwrap().entries.into_iter().map(|e| e.name).collect::<Vec<_>>() }
+    };
+    assert_eq!(found("logs/", "re").await, vec!["readme.txt"], "début du nom");
+    assert_eq!(found("logs/2026/", "LOG").await, vec!["app.log", "app.log.gz"], "milieu du nom, casse ignorée");
+    assert_eq!(found("logs/2026/", "%.gz").await, vec!["app.log.gz"], "joker %");
+    assert_eq!(found("", "a*e").await, vec!["binaire.bin", "image.png"], "joker *");
+    assert_eq!(found("", "og").await, vec!["logs"], "dossiers aussi");
+    assert!(found("", "introuvable").await.is_empty());
 
     // Pagination.
     let futures: Vec<_> = (0..1005).map(|i| put(&format!("page/f{i:04}"), b"x".to_vec())).collect();
@@ -84,6 +92,10 @@ async fn s3_serveur_compatible() {
     let second = s3::list_folder(&client, &bucket, "page/", "", first.next.as_deref()).await.unwrap();
     assert_eq!(second.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), vec!["f1000", "f1001", "f1002", "f1003", "f1004"]);
     assert_eq!(s3::count_keys(&client, &bucket, "page/").await.unwrap(), 1005);
+    // Recherche sur un dossier de plus d'une page S3 : toutes les pages sont parcourues.
+    let hits = s3::list_folder(&client, &bucket, "page/", "100", None).await.unwrap();
+    assert_eq!(hits.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), vec!["f0100", "f1000", "f1001", "f1002", "f1003", "f1004"]);
+    assert!(hits.next.is_none());
 
     // Aperçus.
     let p = s3::preview(&client, &bucket, "logs/2026/app.log").await.unwrap();

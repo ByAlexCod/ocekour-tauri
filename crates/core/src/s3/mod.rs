@@ -178,9 +178,27 @@ async fn list_objects(client: &S3Client, bucket: &str, prefix: &str, delimiter: 
     xml(&S3Client::text(res).await?)
 }
 
-/// Un dossier S3 (délimiteur `/`), une page à la fois.
-pub async fn list_folder(client: &S3Client, bucket: &str, prefix: &str, search: &str, continuation: Option<&str>) -> Result<S3Page, S3Error> {
-    let out = list_objects(client, bucket, &format!("{prefix}{search}"), true, Some(1000), continuation).await?;
+/// Recherche dans les noms d'un dossier : « contient », sans tenir compte de la casse ; `*` et
+/// `%` remplacent n'importe quelle suite de caractères (`app*2026` , `%.gz`).
+pub struct NameMatcher(regex::Regex);
+
+impl NameMatcher {
+    pub fn new(search: &str) -> Option<Self> {
+        let search = search.trim();
+        if search.is_empty() { return None; }
+        let pattern = search
+            .split(['*', '%'])
+            .map(regex::escape)
+            .collect::<Vec<_>>()
+            .join(".*");
+        regex::RegexBuilder::new(&pattern).case_insensitive(true).build().ok().map(Self)
+    }
+
+    pub fn matches(&self, name: &str) -> bool { self.0.is_match(name) }
+}
+
+/// Entrées d'une page de liste (dossiers puis fichiers ; le marqueur du dossier est ignoré).
+fn entries_of(out: ListResult, prefix: &str) -> Vec<S3Entry> {
     let folders = out.common_prefixes.into_iter().filter(|p| !p.prefix.is_empty()).map(|p| S3Entry {
         name: base_name(&p.prefix).into(),
         key: p.prefix,
@@ -196,7 +214,34 @@ pub async fn list_folder(client: &S3Client, bucket: &str, prefix: &str, search: 
         key: o.key,
         kind: "file".into(),
     });
-    Ok(S3Page { entries: folders.chain(files).collect(), next: if out.is_truncated { out.next_continuation_token } else { None } })
+    folders.chain(files).collect()
+}
+
+/// Recherche : pages S3 parcourues jusqu'à `PAGE_SIZE` résultats ou `SEARCH_SCAN` entrées lues
+/// (la suite reprend où le parcours s'est arrêté).
+const PAGE_SIZE: usize = 1000;
+const SEARCH_SCAN: usize = 50_000;
+
+/// Un dossier S3 (délimiteur `/`), une page à la fois ; `search` filtre les noms qui le
+/// contiennent (S3 ne sait filtrer que par début de clé : le dossier est parcouru).
+pub async fn list_folder(client: &S3Client, bucket: &str, prefix: &str, search: &str, continuation: Option<&str>) -> Result<S3Page, S3Error> {
+    let Some(matcher) = NameMatcher::new(search) else {
+        let out = list_objects(client, bucket, prefix, true, Some(PAGE_SIZE as u32), continuation).await?;
+        let next = if out.is_truncated { out.next_continuation_token.clone() } else { None };
+        return Ok(S3Page { entries: entries_of(out, prefix), next });
+    };
+    let mut entries = vec![];
+    let mut scanned = 0;
+    let mut token = continuation.map(str::to_string);
+    loop {
+        let out = list_objects(client, bucket, prefix, true, Some(PAGE_SIZE as u32), token.as_deref()).await?;
+        token = if out.is_truncated { out.next_continuation_token.clone() } else { None };
+        let page = entries_of(out, prefix);
+        scanned += page.len();
+        entries.extend(page.into_iter().filter(|e| matcher.matches(&e.name)));
+        if token.is_none() || entries.len() >= PAGE_SIZE || scanned >= SEARCH_SCAN { break; }
+    }
+    Ok(S3Page { entries, next: token })
 }
 
 /// Toutes les clés sous un préfixe (récursif).

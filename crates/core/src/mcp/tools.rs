@@ -269,7 +269,7 @@ pub fn core_tools() -> Vec<Tool> {
     t.push(tool("s3_lister", "Lister un dossier S3", "Dossiers et fichiers d’un dossier (préfixe « a/b/ », « » pour la racine).")
         .input(s3_input(vec![
             ("prefixe", z::string().default(json!(""))),
-            ("recherche", z::string().optional().describe("Début de nom")),
+            ("recherche", z::string().optional().describe("Texte contenu dans le nom (casse ignorée) ; * ou % : n'importe quels caractères")),
             ("suite", z::string().optional().describe("Jeton de la page suivante")),
         ]))
         .read_only()

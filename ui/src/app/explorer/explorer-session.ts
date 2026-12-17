@@ -24,7 +24,7 @@ export class ExplorerSession {
 
   /** Dossier courant (préfixe, `''` = racine du bucket). */
   readonly prefix = signal('');
-  /** Début de nom recherché dans le dossier courant (préfixe S3). */
+  /** Texte cherché dans les noms du dossier courant (contient, casse ignorée ; jokers `*` et `%`). */
   readonly search = signal('');
   private readonly loaded = signal<S3Entry[]>([]);
   readonly next = signal<string | undefined>(undefined);

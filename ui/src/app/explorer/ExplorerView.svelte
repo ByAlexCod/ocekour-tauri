@@ -172,7 +172,7 @@
   </div>
 
   <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-slate-200 px-3 py-1.5 text-sm dark:border-slate-800">
-    <input type="search" class="input max-w-80 min-w-48 flex-1" placeholder="Rechercher (début du nom)…" aria-label="Rechercher dans ce dossier" value={s.search()} oninput={(e) => onSearch(e.currentTarget.value)} />
+    <input type="search" class="input max-w-80 min-w-48 flex-1" placeholder="Rechercher dans les noms…" aria-label="Rechercher dans ce dossier" title="Noms qui contiennent ce texte, sans tenir compte de la casse ; * ou % : n'importe quels caractères (ex. app*2026, %.gz)" value={s.search()} oninput={(e) => onSearch(e.currentTarget.value)} />
     <button type="button" class="btn" onclick={() => upload('files')}>↑ Envoyer des fichiers…</button>
     <button type="button" class="btn" onclick={() => upload('folder')}>↑ Envoyer un dossier…</button>
     {#if selection.length}
@@ -251,9 +251,9 @@
           <span>Chargement…</span>
         {:else}
           <span>{entries.length.toLocaleString('fr-FR')} élément(s){s.next() ? ' (liste partielle)' : ''}</span>
-          {#if !entries.length && !s.error()}<span>· {s.search() ? 'aucun résultat' : 'dossier vide'}</span>{/if}
+          {#if !entries.length && !s.error()}<span>· {s.search() ? (s.next() ? 'aucun résultat pour l’instant' : 'aucun résultat') : 'dossier vide'}</span>{/if}
         {/if}
-        {#if s.next() && !s.loading()}<button type="button" class="btn py-0 text-xs" onclick={() => s.loadMore()}>Charger les 1 000 suivants</button>{/if}
+        {#if s.next() && !s.loading()}<button type="button" class="btn py-0 text-xs" onclick={() => s.loadMore()}>{s.search() ? 'Chercher plus loin' : 'Charger les 1 000 suivants'}</button>{/if}
         <span class="ml-auto">Glissez des fichiers ici pour les envoyer</span>
       </div>
 
