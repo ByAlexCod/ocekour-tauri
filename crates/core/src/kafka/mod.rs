@@ -42,3 +42,36 @@ pub async fn list_topics(connection: &KafkaConnection, secret: &str) -> Result<V
     topics.sort_by(|a, b| crate::text::locale_cmp(&a.id, &b.id));
     Ok(topics)
 }
+
+/// Offsets d'une partition côté broker : `start` = plus ancien offset encore présent,
+/// `end` = prochain offset écrit (dernier message = `end - 1`).
+#[derive(Debug, Clone, serde::Serialize, PartialEq)]
+pub struct PartitionOffsets {
+    pub partition: i32,
+    pub leader: i32,
+    pub start: i64,
+    pub end: i64,
+    /// Messages présents (`end - start`).
+    pub messages: i64,
+}
+
+/// Offsets de début et de fin de chaque partition d'un topic, triés par partition.
+pub async fn partition_offsets(connection: &KafkaConnection, secret: &str, topic: &str) -> Result<Vec<PartitionOffsets>, SourceError> {
+    let c = client(connection, secret);
+    let meta = c.metadata(Some(&[topic.to_string()])).await.map_err(err(connection))?;
+    let info = meta.topics.into_iter().find(|t| t.name == topic).filter(|t| t.error == 0 && !t.partitions.is_empty())
+        .ok_or_else(|| SourceError::new(crate::error::ErrorCode::NotFound, format!("Topic {topic} introuvable.")))?;
+    let parts: Vec<(i32, i32)> = info.partitions.clone();
+    let end = c.list_offsets(topic, &parts, -1).await.map_err(err(connection))?;
+    let start = c.list_offsets(topic, &parts, -2).await.map_err(err(connection))?;
+    let mut out: Vec<PartitionOffsets> = parts
+        .into_iter()
+        .map(|(partition, leader)| {
+            let (s, e) = (start.get(&partition).copied().unwrap_or(0), end.get(&partition).copied().unwrap_or(0));
+            PartitionOffsets { partition, leader, start: s, end: e, messages: (e - s).max(0) }
+        })
+        .collect();
+    out.sort_by_key(|p| p.partition);
+    Ok(out)
+}
+

@@ -76,6 +76,15 @@ export interface DatabaseTestResult {
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
 
 /** Modification d'un profil de workload depuis l'interface (« en un clic »). */
+/** Offsets d'une partition Kafka : `start` = plus ancien présent, `end` = prochain écrit. */
+export interface PartitionOffsets {
+  partition: number;
+  leader: number;
+  start: number;
+  end: number;
+  messages: number;
+}
+
 export type ProfileEdit =
   | { op: 'toggleExpand'; path: string }
   | { op: 'toggleColumn'; path: string }
@@ -534,6 +543,10 @@ export interface OcekourApi {
     /** Crée ou met à jour ; le mot de passe est chiffré à part. Renvoie l'id. */
     save(draft: DatabaseDraft): Promise<string>;
     delete(id: string): Promise<void>;
+  };
+  kafka: {
+    /** Offsets de début et de fin de chaque partition d'un topic, lus sur les brokers. */
+    offsets(connectionId: string, topic: string): Promise<Result<PartitionOffsets[]>>;
   };
   sources: {
     /** Enfants d'un nœud ; `path` commence au cluster (`[clusterId]`). */

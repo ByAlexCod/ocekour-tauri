@@ -83,6 +83,7 @@ export function fakeApi(): OcekourApi {
       delete: async () => {},
     },
     sources: { browse: async () => ({ ok: true, value: [] }) },
+    kafka: { offsets: async () => ({ ok: true, value: [] }) },
     files: {
       list: async () => [],
       pending: async () => [],

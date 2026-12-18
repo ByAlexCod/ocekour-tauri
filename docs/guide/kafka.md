@@ -53,6 +53,24 @@ Le **détail** d'un message affiche :
 - la **clé** et les **headers** ;
 - la valeur, lisible comme une ligne de log (arbre JSON, champs multilignes, profils…).
 
+## Offsets par partition
+
+Le bouton **▸ Offsets** de l'onglet d'un topic ouvre, d'un clic, le tableau des partitions tel
+que le **broker** le voit, indépendamment des lignes chargées :
+
+| Colonne     | Signification |
+| ----------- | ------------- |
+| **début**   | Plus ancien offset encore présent (les précédents ont été supprimés par la rétention) |
+| **dernier** | Offset du dernier message écrit dans la partition |
+| **messages**| Messages présents sur le broker |
+| **chargé**  | Dernier offset de cette partition reçu par l'onglet |
+| **retard**  | Messages écrits après le dernier chargé (0 : l'onglet est à jour) |
+| **leader**  | Broker leader de la partition |
+
+Le tableau est relu toutes les **5 secondes** tant qu'il est ouvert (⟳ pour relire tout de
+suite), avec une ligne de total. Il reste ouvert d'un onglet de topic à l'autre. En mode
+**Historique**, la lecture s'arrête : la colonne **retard** montre ce qui a été écrit depuis.
+
 ## Formats reconnus
 
 Le format de la clé et de la valeur est détecté automatiquement :

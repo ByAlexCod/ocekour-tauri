@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { FileEncoding } from '../../../shared/api';
+  import type { FileEncoding, PartitionOffsets } from '../../../shared/api';
+  import { loadedOffsets, partitionRows } from './kafka-offsets';
   import { localFiles } from '../files/local-files.svelte';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import type { LogDownloadSource } from '../../../shared/api';
@@ -21,7 +22,7 @@
   import { type Level, LEVELS } from './parser';
   import { resolveProfile } from './profiles';
   import { LEVEL_CLASS, baseClass, clip, columnText, esc, formatTime, fullDate, noticeTime, visibleRange } from './render';
-  import { profileKey, type StreamTarget, streamLabel, streamPath, targetPath } from './target';
+  import { profileKey, type StreamTarget, streamLabel, streamPath, targetPath, type TopicTarget } from './target';
 
   /** Affichage d'un flux : barre d'options, état, liste virtualisée à défilement automatique. */
   let {
@@ -436,6 +437,66 @@
       notifications.error(e);
     }
   }
+
+  // --- Offsets Kafka par partition (côté broker), un clic sur « Offsets » -----------------------
+  const OFFSETS_OPEN_KEY = 'ocekour.kafka.offsets';
+  let offsetsOpen = $state(isTopic && readFlag(OFFSETS_OPEN_KEY));
+  let brokerOffsets = $state.raw<PartitionOffsets[] | null>(null);
+  let offsetsError = $state<string>();
+  let offsetsAt = $state(0);
+  let offsetsBusy = false;
+
+  function readFlag(key: string) {
+    try {
+      return localStorage.getItem(key) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function toggleOffsets() {
+    offsetsOpen = !offsetsOpen;
+    try {
+      localStorage.setItem(OFFSETS_OPEN_KEY, offsetsOpen ? '1' : '0');
+    } catch {
+      // préférence non mémorisée
+    }
+  }
+
+  async function refreshOffsets() {
+    const api = window.ocekour?.kafka;
+    if (!isTopic || !api || offsetsBusy) return;
+    offsetsBusy = true;
+    const t = s.target as TopicTarget;
+    try {
+      const r = await api.offsets(t.connectionId, t.topic);
+      if (r.ok) {
+        brokerOffsets = r.value;
+        offsetsError = undefined;
+      } else {
+        offsetsError = r.error.message;
+      }
+    } catch (e) {
+      offsetsError = (e as Error).message ?? String(e);
+    } finally {
+      offsetsAt = Date.now();
+      offsetsBusy = false;
+    }
+  }
+
+  // Encart ouvert : offsets relus toutes les 5 s.
+  $effect(() => {
+    if (!offsetsOpen) return;
+    void refreshOffsets();
+    const timer = setInterval(() => void refreshOffsets(), 5_000);
+    return () => clearInterval(timer);
+  });
+  const offsetRows = $derived.by(() => {
+    void frame;
+    return brokerOffsets ? partitionRows(brokerOffsets, loadedOffsets(s.buffer.entries)) : [];
+  });
+  const offsetTotals = $derived(offsetRows.reduce((sum, r) => ({ messages: sum.messages + r.messages, behind: sum.behind + (r.behind ?? 0) }), { messages: 0, behind: 0 }));
+  const fmt = (n: number | undefined) => (n === undefined ? '—' : n.toLocaleString('fr-FR'));
 
   // --- Copie dans le presse-papiers ---------------------------------------------------------------
   let copyOpen = $state(false);
@@ -933,6 +994,16 @@
     {/if}
     <button type="button" class="btn" onclick={clear}>Effacer</button>
     <button type="button" class="btn" title="Relancer le flux" onclick={() => s.start()}>⟳</button>
+    {#if isTopic}
+      <button
+        type="button"
+        class="btn"
+        role="switch"
+        aria-checked={offsetsOpen}
+        title="Offsets de chaque partition sur le broker (début, dernier message, retard de l'onglet)"
+        onclick={toggleOffsets}>{offsetsOpen ? '▾' : '▸'} Offsets</button
+      >
+    {/if}
     <div class="relative">
       <div class="flex">
         <button
@@ -1097,6 +1168,63 @@
       <button type="button" role="radio" class="seg" aria-checked={rulesJoin === 'all'} title="Une ligne est gardée (ou masquée) seulement si toutes les règles correspondent" onclick={() => s.rulesJoin.set('all')}>ET</button>
     </div>
   {/snippet}
+
+  {#if isTopic && offsetsOpen}
+    <div class="max-h-[30vh] overflow-y-auto border-b border-slate-200 px-3 py-2 text-xs dark:border-slate-800" aria-label="Offsets par partition">
+      <div class="mb-1 flex items-center gap-2 text-slate-500">
+        <span class="font-medium text-slate-700 dark:text-slate-200">Offsets par partition</span>
+        <span>· sur le broker, relus toutes les 5 s{offsetsAt ? ` (${new Date(offsetsAt).toLocaleTimeString('fr-FR')})` : ''}</span>
+        <button type="button" class="btn px-1.5 py-0" title="Relire maintenant" onclick={() => refreshOffsets()}>⟳</button>
+        <span class="flex-1"></span>
+        <button type="button" class="btn px-1.5 py-0" title="Fermer" onclick={toggleOffsets}>✕</button>
+      </div>
+      {#if offsetsError}
+        <p class="text-red-600 dark:text-red-400" role="alert">{offsetsError}</p>
+      {:else if !brokerOffsets}
+        <p class="text-slate-500">Lecture des offsets…</p>
+      {:else}
+        <table class="w-auto font-mono tabular-nums">
+          <thead class="text-left text-slate-500">
+            <tr>
+              <th class="pr-6 font-normal">partition</th>
+              <th class="pr-6 text-right font-normal" title="Plus ancien offset encore présent (rétention)">début</th>
+              <th class="pr-6 text-right font-normal" title="Offset du dernier message écrit">dernier</th>
+              <th class="pr-6 text-right font-normal" title="Messages présents sur le broker">messages</th>
+              <th class="pr-6 text-right font-normal" title="Dernier offset de cette partition chargé dans l'onglet">chargé</th>
+              <th class="pr-6 text-right font-normal" title="Messages écrits après le dernier chargé">retard</th>
+              <th class="text-right font-normal">leader</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each offsetRows as r (r.partition)}
+              <tr>
+                <td class="pr-6">{r.partition}</td>
+                <td class="pr-6 text-right">{fmt(r.start)}</td>
+                <td class="pr-6 text-right font-semibold">{fmt(r.last)}</td>
+                <td class="pr-6 text-right">{fmt(r.messages)}</td>
+                <td class="pr-6 text-right">{fmt(r.loaded)}</td>
+                <td class="pr-6 text-right {r.behind ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}">{fmt(r.behind)}</td>
+                <td class="text-right text-slate-400">{r.leader}</td>
+              </tr>
+            {/each}
+          </tbody>
+          {#if offsetRows.length > 1}
+            <tfoot class="border-t border-slate-200 text-slate-500 dark:border-slate-700">
+              <tr>
+                <td class="pr-6">total</td>
+                <td></td>
+                <td></td>
+                <td class="pr-6 text-right">{fmt(offsetTotals.messages)}</td>
+                <td></td>
+                <td class="pr-6 text-right">{fmt(offsetTotals.behind)}</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          {/if}
+        </table>
+      {/if}
+    </div>
+  {/if}
 
   {#if filtersOpen}
     <div class="flex max-h-[30vh] flex-col gap-1.5 overflow-y-auto border-b border-slate-200 px-3 py-2 text-xs dark:border-slate-800">

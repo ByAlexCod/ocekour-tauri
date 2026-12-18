@@ -139,6 +139,19 @@ async fn kafka_test_de_connexion_et_topics() {
 }
 
 #[tokio::test]
+async fn kafka_offsets_par_partition() {
+    if broker().is_none() { return; }
+    let f = fixture().await;
+    let conn = connection(&f.registry, "lecteur", json!({}));
+    let offsets = crate::kafka::partition_offsets(&conn, "lecteur-secret", &format!("{}.commandes", f.run)).await.unwrap();
+    // 30 messages répartis sur 3 partitions : 10 chacune, offsets 0 à 9.
+    assert_eq!(offsets.iter().map(|p| (p.partition, p.start, p.end, p.messages)).collect::<Vec<_>>(), vec![(0, 0, 10, 10), (1, 0, 10, 10), (2, 0, 10, 10)]);
+    assert!(offsets.iter().all(|p| p.leader >= 0));
+    let e = crate::kafka::partition_offsets(&conn, "lecteur-secret", "topic-qui-n-existe-pas").await.unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound, "{}", e.message);
+}
+
+#[tokio::test]
 async fn kafka_n_derniers_fusionnes_par_date() {
     if broker().is_none() { return; }
     let f = fixture().await;

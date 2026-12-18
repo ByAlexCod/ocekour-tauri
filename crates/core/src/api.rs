@@ -161,6 +161,20 @@ async fn dispatch(app: &Arc<App>, caller: &Caller, channel: &str, args: &[Value]
 
         // --- Sources et flux ------------------------------------------------------------------
         "sources:browse" => outcome(crate::sources::browse_value(&app.connections, arg(args, 0)).await),
+        // Offsets de début / fin par partition d'un topic (côté broker).
+        "kafka:offsets" => {
+            let id = string(args, 0, "connectionId", 200)?;
+            let topic = string(args, 1, "topic", 1_000)?;
+            let result = match app.connections.get(&id) {
+                Ok(crate::config::Connection::Kafka(k)) => match app.connections.secret(&id) {
+                    Ok(secret) => crate::kafka::partition_offsets(&k, &secret, &topic).await,
+                    Err(err) => Err(err),
+                },
+                Ok(other) => Err(SourceError::invalid(format!("{} : pas une connexion Kafka.", other.name()))),
+                Err(err) => Err(err),
+            };
+            outcome(result)
+        }
         "streams:open" => {
             let target = arg(args, 0);
             let id = target["connectionId"].as_str().filter(|s| !s.is_empty()).ok_or("connectionId attendu")?;

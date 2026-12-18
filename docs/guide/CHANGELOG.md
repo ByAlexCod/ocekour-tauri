@@ -4,6 +4,12 @@
 
 ## 2.4.0
 
+**Kafka : offsets par partition**
+
+- Bouton **Offsets** dans l'onglet d'un topic : début, dernier offset et nombre de messages de
+  chaque partition sur le broker, dernier offset chargé dans l'onglet et retard, relus toutes
+  les 5 s.
+
 **S3 : recherche dans les noms**
 
 - La recherche de l'explorateur S3 trouve les noms qui **contiennent** le texte (et plus

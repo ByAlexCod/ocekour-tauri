@@ -119,6 +119,7 @@ function makeApi(call: Call, on: On): OcekourApi {
       delete: (id) => call('databases:delete', id),
     },
     sources: { browse: (target) => call('sources:browse', target) },
+    kafka: { offsets: (connectionId, topic) => call('kafka:offsets', connectionId, topic) },
     files: {
       list: () => call('files:list'),
       pending: () => call('files:pending'),
