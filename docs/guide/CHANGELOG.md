@@ -2,13 +2,15 @@
 
 [← Sommaire](README.md)
 
-## 2.4.0
+## 2.5.0
 
 **Kafka : offsets par partition**
 
 - Bouton **Offsets** dans l'onglet d'un topic : début, dernier offset et nombre de messages de
   chaque partition sur le broker, dernier offset chargé dans l'onglet et retard, relus toutes
   les 5 s.
+
+## 2.4.0
 
 **S3 : recherche dans les noms**
 
