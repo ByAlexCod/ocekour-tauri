@@ -17,7 +17,7 @@ Réécriture de la version Electron/Angular en **Rust + Tauri 2**, interface en 
 - **Télécharger** : [dernière version](https://github.com/ByAlexCod/ocekour-tauri/releases/latest)
   (`Ocekour-<version>.zip` : dézipper et lancer `Ocekour.exe`, rien à installer)
 - **Guide utilisateur** : [docs/guide/](docs/guide/README.md) (historique dans le [CHANGELOG](docs/guide/CHANGELOG.md))
-- **Contribuer** : [CONTRIBUTING.md](CONTRIBUTING.md) · [Code de conduite](CODE_OF_CONDUCT.md) · [Sécurité](SECURITY.md)
+- **Contribuer** : [CONTRIBUTING.md](CONTRIBUTING.md) · [Code de conduite](CODE_OF_CONDUCT.md) · [Sécurité](SECURITY.md) · [Mainteneurs](docs/mainteneurs.md)
 - Cadrage : [docs/cadrage.md](docs/cadrage.md) · Clés d'activation : [docs/cles-activation.md](docs/cles-activation.md)
 
 ## Architecture : un cœur, des surcouches
