@@ -18,7 +18,8 @@ Réécriture de la version Electron/Angular en **Rust + Tauri 2**, interface en 
   (`Ocekour-<version>.zip` : dézipper et lancer `Ocekour.exe`, rien à installer)
 - **Guide utilisateur** : [docs/guide/](docs/guide/README.md) (historique dans le [CHANGELOG](docs/guide/CHANGELOG.md))
 - **Contribuer** : [CONTRIBUTING.md](CONTRIBUTING.md) · [Code de conduite](CODE_OF_CONDUCT.md) · [Sécurité](SECURITY.md) · [Mainteneurs](docs/mainteneurs.md)
-- Cadrage : [docs/cadrage.md](docs/cadrage.md) · Clés d'activation : [docs/cles-activation.md](docs/cles-activation.md)
+- **Développer** : [guide de développement](docs/developpement.md) (prérequis, lancer, tester,
+  construire, carte du code, recettes) · toute la doc : [docs/](docs/README.md)
 
 ## Architecture : un cœur, des surcouches
 
@@ -61,13 +62,16 @@ les clés d'activation sont ceux de la 1.x : la migration n'a rien à refaire.
 
 ## Commandes
 
-Prérequis : Rust stable, Node ≥ 22. Sous Linux, WebKitGTK 4.1 (`libwebkit2gtk-4.1-dev`).
+Prérequis : Rust stable, Node ≥ 22. Sous Linux, WebKitGTK 4.1 (`libwebkit2gtk-4.1-dev`). Le
+détail (prérequis par plateforme, mode navigateur, tests d'intégration, recettes) est dans le
+[guide de développement](docs/developpement.md).
 
 | Commande                                         | Effet                                                   |
 | ------------------------------------------------ | ------------------------------------------------------- |
 | `npm --prefix ui ci`                             | Dépendances de l'interface                              |
 | `node ui/node_modules/@tauri-apps/cli/tauri.js dev` | Dev (depuis la racine) : Vite + fenêtre, rechargement du front |
-| `node ui/node_modules/@tauri-apps/cli/tauri.js build` | `target/release/ocekour.exe` + installateur NSIS |
+| `node ui/node_modules/@tauri-apps/cli/tauri.js build` | Sous Windows : `target/release/ocekour.exe` + installateur NSIS |
+| `cargo xwin build --release --target x86_64-pc-windows-msvc -p ocekour -p ocekour-headless --features ocekour/custom-protocol` | Exe Windows depuis Linux (interface construite avant : `npm --prefix ui run build`) |
 | `cargo build --release -p ocekour-headless`      | Exe sans interface seul                                 |
 | `cargo test --workspace`                         | Tests Rust (cœur, sans interface, IPC de la fenêtre)    |
 | `npm --prefix ui test` / `npm --prefix ui run check` | Tests de l'interface (vitest) / svelte-check        |

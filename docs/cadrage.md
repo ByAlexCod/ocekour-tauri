@@ -1,5 +1,9 @@
 # Ocekour — Cadrage technico-fonctionnel
 
+> **Document historique (1.x, Electron / Angular).** Il décrit le cadrage et le découpage de la
+> première version. Depuis la 2.0, Ocekour est réécrit en Rust + Tauri 2 + Svelte 5 : pour le
+> code actuel, voir le [guide de développement](developpement.md) et le [README](../README.md).
+
 Visionneuse de logs locale pour Windows 10/11. Principe directeur : **KISS**, librairies éprouvées, aucune BDD, tout est local sauf les logs.
 
 ## 1. Décisions
