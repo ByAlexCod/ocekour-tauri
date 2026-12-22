@@ -1,4 +1,4 @@
-Ocekour @VERSION@ — build de diffusion (clés d'activation de production)
+Ocekour @VERSION@ — @KIND@
 
 Dézippez le dossier où vous voulez et lancez Ocekour.exe. Rien à installer, aucun accès
 Internet ni droit administrateur nécessaires. Gardez ensemble les fichiers du dossier.

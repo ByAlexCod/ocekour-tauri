@@ -3,8 +3,7 @@ name: release
 # Release GitHub : Ocekour-<version>.zip (Ocekour.exe, ocekour-headless.exe, sonde Linux statique,
 # guide) en asset de release, indépendant du quota d'artefacts Actions. Déclenchée par un tag
 # v<version> (celle de Cargo.toml) ou à la main ; une release existante est mise à jour.
-# Machines hébergées par GitHub (gratuites pour un dépôt public) : la release ne dépend pas de la
-# disponibilité du runner auto-hébergé. Les tests tournent dans build.yml.
+# Machines hébergées par GitHub (gratuites pour un dépôt public). Les tests tournent dans ci.yml.
 on:
   push:
     tags: ['v*']
@@ -58,7 +57,9 @@ jobs:
       - name: Outils (cargo-xwin, clang, lld, musl)
         run: |
           sudo apt-get update && sudo apt-get install -y clang lld llvm musl-tools file zip
-          cargo install cargo-xwin --locked
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-xwin
       - name: Interface
         working-directory: ui
         run: npm ci && npm run build
@@ -74,12 +75,15 @@ jobs:
           LICENCE_OBFUSCATION: ${{ secrets.LICENCE_OBFUSCATION }}
       - name: Paquet
         run: scripts/paquet.sh dist
+        env:
+          OCEKOUR_RELEASE: '1'
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
           target_commitish: ${{ github.sha }}
           name: Ocekour ${{ env.VERSION }}
           body_path: dist/notes.md
-          prerelease: true
+          prerelease: false
+          make_latest: true
           fail_on_unmatched_files: true
           files: dist/Ocekour-${{ env.VERSION }}.zip

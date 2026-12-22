@@ -6,7 +6,8 @@ exclude = ["vendor"]
 [workspace.package]
 version = "2.5.0"
 edition = "2024"
-license = "UNLICENSED"
+license = "Apache-2.0"
+repository = "https://github.com/ByAlexCod/ocekour-tauri"
 authors = ["Ocekour"]
 
 [workspace.dependencies]

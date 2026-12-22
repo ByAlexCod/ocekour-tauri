@@ -1,0 +1,40 @@
+name: Bug
+description: Quelque chose ne fonctionne pas comme prévu
+labels: [bug]
+body:
+  - type: textarea
+    id: probleme
+    attributes:
+      label: Problème
+      description: Ce qui se passe, et ce que vous attendiez.
+    validations: { required: true }
+  - type: textarea
+    id: etapes
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: "1. Ouvrir un topic Kafka…\n2. …"
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version d'Ocekour
+      placeholder: "2.5.0 (Ocekour.exe --version)"
+    validations: { required: true }
+  - type: dropdown
+    id: plateforme
+    attributes:
+      label: Plateforme
+      options: [Windows 11, Windows 10, "Windows 10 sans WebView2 (affichage par Edge)", Linux, Autre]
+    validations: { required: true }
+  - type: dropdown
+    id: source
+    attributes:
+      label: Source concernée
+      multiple: true
+      options: [Rancher / Kubernetes, Kafka, S3, Fichiers locaux, Sonde, Bases de données, Serveur MCP, Interface, Autre]
+  - type: textarea
+    id: journal
+    attributes:
+      label: Journal et captures d'écran
+      description: Fin de %APPDATA%\Ocekour\logs\main.log (sans secret), captures d'écran.
+      render: text

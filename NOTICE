@@ -1,0 +1,11 @@
+Ocekour
+Copyright 2026 les contributeurs d'Ocekour
+
+Ce produit est distribué sous la licence Apache, version 2.0 (fichier LICENSE).
+
+Il inclut, dans vendor/oracle-rs, une copie modifiée du pilote oracle-rs 0.1.7
+(MIT OR Apache-2.0, voir vendor/oracle-rs/LICENSE-MIT et LICENSE-APACHE) : suivi des
+redirections du listener et lecture des erreurs d'authentification.
+
+Les dépendances Rust et JavaScript gardent leurs propres licences (Cargo.lock,
+ui/package-lock.json).

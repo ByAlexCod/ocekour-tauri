@@ -1,12 +1,23 @@
-# Ocekour 2
+# Ocekour
 
-Visionneuse de logs locale pour Windows : logs Rancher, topics Kafka, explorateur S3, serveur
-MCP pour les agents (GitLab, Jira, Confluence, Rocket.Chat, web, bases de données en lecture
-seule), notifications et contexte IA.
+[![ci](https://github.com/ByAlexCod/ocekour-tauri/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ByAlexCod/ocekour-tauri/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ByAlexCod/ocekour-tauri)](https://github.com/ByAlexCod/ocekour-tauri/releases/latest)
+[![Licence : Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue)](LICENSE)
+
+Visionneuse de logs locale pour Windows : logs Rancher, topics Kafka, explorateur S3, fichiers
+locaux et sonde sur machine distante, serveur MCP pour les agents (GitLab, Jira, Confluence,
+Rocket.Chat, web, bases de données en lecture seule), notifications et contexte IA.
+
+*A local log viewer for Windows (Rancher/Kubernetes, Kafka, S3, local files, remote probe) with
+an MCP server for AI agents. Built with Rust, Tauri 2 and Svelte 5. Documentation is in French;
+issues and pull requests in English are welcome.*
 
 Réécriture de la version Electron/Angular en **Rust + Tauri 2**, interface en **Svelte 5**.
 
+- **Télécharger** : [dernière version](https://github.com/ByAlexCod/ocekour-tauri/releases/latest)
+  (`Ocekour-<version>.zip` : dézipper et lancer `Ocekour.exe`, rien à installer)
 - **Guide utilisateur** : [docs/guide/](docs/guide/README.md) (historique dans le [CHANGELOG](docs/guide/CHANGELOG.md))
+- **Contribuer** : [CONTRIBUTING.md](CONTRIBUTING.md) · [Code de conduite](CODE_OF_CONDUCT.md) · [Sécurité](SECURITY.md)
 - Cadrage : [docs/cadrage.md](docs/cadrage.md) · Clés d'activation : [docs/cles-activation.md](docs/cles-activation.md)
 
 ## Architecture : un cœur, des surcouches
@@ -71,28 +82,32 @@ Les tests utilisent de vrais serveurs quand ils sont présents (sinon ils sont i
 | `BDD_TEST_PG`              | PostgreSQL (`scripts/pg-test-fixture.sql`)                      |
 | `OCEKOUR_BROWSER_PATH`     | Chrome/Chromium/Edge pour les outils `web_*`                    |
 
-La CI (`.github/workflows/build.yml`) tourne sur un **runner Linux auto-hébergé**
-(`self-hosted, Linux, X64` ; jamais pour une pull request, le dépôt étant public). Elle lance
-tous les tests avec ces serveurs, puis construit, toujours sous Linux, `Ocekour.exe`,
-`ocekour-headless.exe` et l'installateur pour Windows (cible MSVC, `cargo-xwin`), et la sonde
-Linux statique (musl), avec les clés d'activation de production (`OCEKOUR_RELEASE=1`, secret
-`LICENCE_OBFUSCATION`). Les paquets sont aussi gardés sur le runner, à côté de son dossier de
-travail : `.ocekour-ci/livraisons/` (compilation et caches dans `.ocekour-ci/`, à vider si le
-disque se remplit).
-
-Prérequis du runner (Ubuntu 22.04+ / Debian 12+), Docker en option (tests PostgreSQL) :
-
-```bash
-sudo apt-get install -y build-essential pkg-config file curl \
-  libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
-  python3-venv postgresql-client musl-tools nsis clang lld llvm
-```
+La CI (`.github/workflows/ci.yml`) tourne sur les machines hébergées par GitHub, à chaque
+pull request (forks compris) et à chaque push sur `main`. Elle lance tous les tests avec ces
+serveurs (Kafka 4 et 3.0, S3 moto, PostgreSQL), puis construit sous Linux `Ocekour.exe` et
+`ocekour-headless.exe` pour Windows (cible MSVC, `cargo-xwin`) et la sonde Linux statique
+(musl), et publie `Ocekour-<version>.zip` en artefact du run. Sur `main`, le paquet utilise les
+clés d'activation de production (secret `LICENCE_OBFUSCATION`) ; une PR de fork, qui n'a pas
+accès aux secrets, produit un build de développement (`Ocekour-<version>-dev.zip`, à ne pas
+diffuser). La vérification `description de la PR` impose les sections du
+[modèle de PR](.github/pull_request_template.md).
 
 **Release** (`.github/workflows/release.yml`) : pousser le tag `v<version>` (celle de
 `Cargo.toml`), ou la lancer à la main depuis l'onglet Actions. Sur une machine hébergée par
-GitHub (indépendante du runner), elle compile Windows et Linux avec les clés de production et
+GitHub, elle compile Windows et Linux avec les clés de production et
 publie `Ocekour-<version>.zip` en asset d'une Release GitHub (hors quota d'artefacts), avec
 la section de la version du CHANGELOG en notes. Le même paquet en local, une fois les binaires
 compilés : `scripts/paquet.sh <dossier>`.
 
 En développement, une clé : `cargo run -p ocekour-headless -- cle generer --kid dev --label Dev --mode none`.
+
+## Contribuer
+
+Les contributions sont les bienvenues : lisez [CONTRIBUTING.md](CONTRIBUTING.md). Chaque pull
+request décrit la fonctionnalité, montre des captures d'écran et apporte des preuves de
+non-régression ; la CI doit être verte.
+
+## Licence
+
+[Apache 2.0](LICENSE) — voir aussi [NOTICE](NOTICE).
+

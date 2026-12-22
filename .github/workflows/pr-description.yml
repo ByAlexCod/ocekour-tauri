@@ -1,0 +1,23 @@
+name: description de la PR
+
+# Règle du dépôt : chaque PR décrit la fonctionnalité, montre des captures d'écran et apporte
+# des preuves de non-régression (modèle .github/pull_request_template.md). Cette vérification
+# bloque la PR tant que l'une des trois sections est vide. Les PR de Dependabot en sont exemptées.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  description:
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/check-pr-description.py
+          sparse-checkout-cone-mode: false
+      - name: Sections obligatoires
+        run: python3 scripts/check-pr-description.py "$GITHUB_EVENT_PATH"
