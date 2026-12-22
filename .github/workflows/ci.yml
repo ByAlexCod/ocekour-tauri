@@ -37,7 +37,7 @@ jobs:
     env:
       CI_DIR: ${{ github.workspace }}/../ci
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -97,7 +97,7 @@ jobs:
       OCEKOUR_RELEASE: ${{ secrets.LICENCE_OBFUSCATION != '' && '1' || '' }}
       LICENCE_OBFUSCATION: ${{ secrets.LICENCE_OBFUSCATION }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc,x86_64-unknown-linux-musl

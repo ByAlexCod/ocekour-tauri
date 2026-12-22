@@ -30,7 +30,7 @@ jobs:
           fi
         env:
           LICENCE_OBFUSCATION: ${{ secrets.LICENCE_OBFUSCATION }}
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Version
         run: |
           VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
