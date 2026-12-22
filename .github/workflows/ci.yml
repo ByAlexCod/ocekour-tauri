@@ -131,7 +131,7 @@ jobs:
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
           echo "NAME=$(basename "$ZIP" .zip)-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           echo "Paquet : \`$(basename "$ZIP")\` ($([ "$OCEKOUR_RELEASE" = 1 ] && echo 'clés de production' || echo 'build de développement'))" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.NAME }}
           path: ${{ env.ZIP }}
