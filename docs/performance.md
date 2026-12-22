@@ -5,16 +5,19 @@ règles à garder pour qu'il reste fluide.
 
 ## Banc de mesure
 
-1. Faux Rancher chargé : `FAKE_HISTORY=100000 FAKE_INTERVAL_MS=10 FAKE_BURST=10 npm run fake-rancher`,
-   soit 100 000 lignes d'historique par conteneur et environ 1 000 lignes/s en direct.
-2. Lancer l'application (Playwright + Electron), ouvrir `prod › app-commandes › api-commandes… › app`,
-   passer « Lignes » à « Tout », puis mesurer :
-   - images/s et tâches longues (`PerformanceObserver('longtask')`) pendant 8 s de direct ;
+1. Une source chargée : un fichier local volumineux (ex. 100 000 lignes générées), un topic du
+   broker Kafka de test (`scripts/kafka-test-broker.sh`), ou le faux Rancher
+   (`cargo run -p ocekour-headless -- fake-rancher`).
+2. Lancer l'application en **mode navigateur** (voir [developpement.md](developpement.md),
+   section 2) et la piloter avec Playwright : ouvrir la source, passer « Lignes » au maximum,
+   puis mesurer :
+   - images/s et tâches longues (`PerformanceObserver('longtask')`) pendant le direct ;
    - images/s pendant un défilement continu ;
-   - délai d'une recherche.
+   - délai d'une recherche et d'un changement de filtre.
 3. CPU bridé ×4 (`Emulation.setCPUThrottlingRate` via CDP) pour simuler un poste lent.
 
-Résultats (CPU ×4, 0.2.0 → 0.3.0) :
+Mesures de référence de la 1.x (Electron/Angular, CPU ×4, 0.2.0 → 0.3.0), conservées pour
+comparaison ; les principes ci-dessous ont été repris dans la 2.x :
 
 | Mesure                                     | 0.2.0   | 0.3.0                          |
 | ------------------------------------------ | ------- | ------------------------------ |
@@ -34,11 +37,13 @@ Résultats (CPU ×4, 0.2.0 → 0.3.0) :
 - **Une mise à jour d'affichage par image au plus** (`LogSession.invalidate`,
   `requestAnimationFrame`), quel que soit le débit du flux.
 - **Rendu des lignes mis en cache** : chaque ligne est un fragment HTML échappé, calculé
-  une fois, au lieu de dizaines de petites vues Angular. Le texte est borné à 400 caractères.
-- **Défilement écouté hors d'Angular** : pas de détection de changements par événement.
-- **Chargement à la demande** : écrans secondaires (`@defer`), CodeMirror, et côté main
-  Kubernetes, Kafka et le serveur MCP (`import()` dynamique). Côté interface, `zod/mini` au
-  lieu de zod.
-- **Démarrage** : `electron/boot.ts` active le cache de compilation V8 et place les caches
-  dans `%LOCALAPPDATA%`. `build/portable.nsi` n'extrait l'application qu'une fois par
-  version. `electronLanguages` limite les langues embarquées à fr et en-US.
+  une fois (`LogView.svelte`, `row()`), au lieu de nombreux petits composants. Le texte est
+  borné à 400 caractères (`MAX_ROW_TEXT`) ; la liste est virtualisée.
+- **Chargement à la demande** : Paramètres, explorateur S3, actions de l'agent et CodeMirror
+  sont importés dynamiquement (`import()`), hors du bundle initial.
+- **Travail lourd dans le cœur Rust** : lecture et décodage des sources (Kafka, S3, fichiers,
+  Rancher) et fusion des assemblages se font hors de l'interface ; l'interface ne reçoit que
+  des lots de lignes.
+- **Démarrage** : un exe natif d'environ 30 Mo qui n'extrait rien ; l'interface est intégrée à
+  l'exe. Le futur de chaque appel de l'interface reste petit (pile du fil principal limitée
+  sous Windows, voir [developpement.md](developpement.md), section 7).

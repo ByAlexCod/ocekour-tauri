@@ -1,5 +1,9 @@
 # Ocekour — Découpage du développement
 
+> **Document historique (1.x, Electron / Angular).** Il décrit le cadrage et le découpage de la
+> première version. Depuis la 2.0, Ocekour est réécrit en Rust + Tauri 2 + Svelte 5 : pour le
+> code actuel, voir le [guide de développement](developpement.md) et le [README](../README.md).
+
 Référence fonctionnelle et technique : [cadrage.md](cadrage.md).
 
 Chaque ticket porte une **taille** (S ≤ ½ j · M ≈ 1–2 j · L ≈ 3–5 j) et ses **dépendances**. Un ticket est _fini_ quand :

@@ -5,7 +5,7 @@ Merci de votre intérêt ! Toute contribution passe par une **pull request** (PR
 
 ## Avant de commencer
 
-- **Bug** : ouvrez une [issue](../../issues/new/choose) avec les étapes pour le reproduire, la
+- **Bug** : ouvrez une [issue](https://github.com/ByAlexCod/ocekour-tauri/issues/new/choose) avec les étapes pour le reproduire, la
   version d'Ocekour et la fin du journal (`%APPDATA%\Ocekour\logs\main.log`).
 - **Nouvelle fonctionnalité** : ouvrez d'abord une issue pour en discuter, surtout si elle touche
   le cœur, le format de `config.yaml` ou les outils MCP.
@@ -40,33 +40,20 @@ Autres règles :
 
 ## Mettre en place l'environnement
 
-Prérequis : Rust stable, Node ≥ 22, et sous Linux WebKitGTK 4.1 :
+Tout est dans le **[guide de développement](docs/developpement.md)** : prérequis par
+plateforme, lancement (fenêtre, mode navigateur, sans interface), tests d'intégration avec
+Kafka, S3 et PostgreSQL, construction des livrables, carte du code et recettes (ajouter un
+canal, un outil MCP, une clé de configuration, une source). En bref :
 
 ```bash
-sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev \
-  libayatana-appindicator3-dev librsvg2-dev
 npm --prefix ui ci
-node ui/node_modules/@tauri-apps/cli/tauri.js dev   # application, rechargement du front
+OCEKOUR_DATA_DIR=/tmp/ocekour-dev node ui/node_modules/@tauri-apps/cli/tauri.js dev
 cargo run -p ocekour-headless -- cle generer --kid dev --label Dev --mode none   # clé de dev
+cargo test --workspace && npm --prefix ui test && npm --prefix ui run check
 ```
 
-## Lancer les tests
-
-```bash
-cargo test --workspace                       # cœur, mode sans interface, application
-npm --prefix ui test && npm --prefix ui run check   # interface (vitest, svelte-check)
-```
-
-Les tests d'intégration utilisent de vrais serveurs s'ils sont lancés, sinon ils sont ignorés :
-
-| Variable                   | Serveur                                                    |
-| -------------------------- | ---------------------------------------------------------- |
-| `KAFKA_TEST_BROKER`        | Kafka 4 (`scripts/kafka-test-broker.sh`, `localhost:19092`) |
-| `KAFKA_TEST_LEGACY_BROKER` | Kafka 3.0 (`scripts/kafka-legacy-broker.sh`, `localhost:19192`) |
-| `S3_TEST_URL`              | S3 simulé moto (`scripts/s3-test-server.sh`)               |
-| `BDD_TEST_PG`              | PostgreSQL (`scripts/pg-test-fixture.sql`)                 |
-
-La CI les lance tous à chaque PR.
+Les tests d'intégration (Kafka, S3, PostgreSQL, navigateur) sont ignorés sans leurs serveurs ;
+la CI les lance tous à chaque PR.
 
 ## Architecture en bref
 
