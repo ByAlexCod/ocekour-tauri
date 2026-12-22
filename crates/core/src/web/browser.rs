@@ -281,16 +281,23 @@ impl WebHub {
         let mut child = cmd.spawn().map_err(|e| anyhow::anyhow!("Impossible de lancer le navigateur « {channel} » : {e}. Vérifiez que Microsoft Edge (ou Chrome) est installé, ou changez web.browser dans config.yaml."))?;
         let stderr = child.stderr.take().unwrap();
         let mut lines = BufReader::new(stderr).lines();
+        // Dernière ligne d'erreur du navigateur : citée si DevTools ne répond pas (bac à sable
+        // refusé, profil verrouillé…).
+        let mut last = String::new();
         let ws = tokio::time::timeout(Duration::from_secs(30), async {
             while let Ok(Some(line)) = lines.next_line().await {
                 if let Some(url) = line.strip_prefix("DevTools listening on ") { return Some(url.trim().to_string()); }
+                if !line.trim().is_empty() { last = line; }
             }
             None
         })
         .await
         .ok()
         .flatten()
-        .ok_or_else(|| anyhow::anyhow!("Impossible de lancer le navigateur « {channel} » : pas de réponse du protocole DevTools."))?;
+        .ok_or_else(|| {
+            let detail = if last.is_empty() { String::new() } else { format!(" Message du navigateur : {}", last.trim()) };
+            anyhow::anyhow!("Impossible de lancer le navigateur « {channel} » ({}) : pas de réponse du protocole DevTools.{detail}", exe.display())
+        })?;
         // Lecture du reste de stderr (sinon le navigateur peut se bloquer en écriture).
         tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
 

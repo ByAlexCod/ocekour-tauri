@@ -70,8 +70,11 @@ jobs:
         run: scripts/s3-test-server.sh "$CI_DIR/s3"
       - name: Base PostgreSQL de test
         run: PGPASSWORD=secret psql -h 127.0.0.1 -p 15432 -U postgres -f scripts/pg-test-fixture.sql
+      # Ubuntu 24.04 : AppArmor refuse les espaces de noms au bac à sable de Chrome (non root).
       - name: Navigateur pour les tests web
-        run: echo "OCEKOUR_BROWSER_PATH=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          echo "OCEKOUR_BROWSER_PATH=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
       - run: npm ci
         working-directory: ui
       - name: Interface (svelte-check, vitest, build)
