@@ -1,4 +1,4 @@
-import { compileRules, describeRule, fieldValue, newRule, ruleError, rulesAccept } from './log-filters';
+import { compileFilters, compileRules, describeRule, fieldValue, filtersAccept, newRule, ruleError, rulesAccept } from './log-filters';
 import { LogBuffer } from './log-buffer';
 
 const buffer = new LogBuffer(50);
@@ -86,6 +86,22 @@ describe('log-filters', () => {
       newRule({ field: 'level', mode: 'exact', value: 'error' }),
     ]);
     expect([health, pay, plain].map((e) => rulesAccept(e, rules, 'all'))).toEqual([true, false, false]);
+  });
+
+  it('filtres combinés : chacun garde ses règles, une ligne doit passer tous les filtres', () => {
+    const errors = { rules: [newRule({ field: 'level', mode: 'exact', value: 'error', action: 'only' })] };
+    const api = { rules: [newRule({ field: 'path', value: '/api', action: 'only' }), newRule({ field: 'path', value: '/health', action: 'only' })] };
+    const noHealth = { rules: [newRule({ field: 'path', value: '/health' })] };
+    const shown = (...filters: Parameters<typeof compileFilters>[0]) => [health, pay, plain].map((e) => filtersAccept(e, compileFilters(filters)));
+    expect(shown(api)).toEqual([true, true, false]);
+    // Les règles de `errors` ne s'ajoutent pas (OU) à celles de `api` : les deux filtres s'appliquent.
+    expect(shown(api, errors)).toEqual([false, true, false]);
+    expect(shown(api, noHealth)).toEqual([false, true, false]);
+  });
+
+  it('aucun filtre actif (ou filtre vide) : toutes les lignes', () => {
+    expect([health, pay, plain].every((e) => filtersAccept(e, compileFilters([])))).toBe(true);
+    expect(compileFilters([{ rules: [] }, { rules: [newRule()] }])).toHaveLength(0);
   });
 
   it('résume une règle sur une ligne', () => {

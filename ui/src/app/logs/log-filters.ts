@@ -39,7 +39,7 @@ export function fieldValue(entry: LogEntry, field: string): string | undefined {
 }
 
 /** Message d'erreur d'une règle (regex invalide), sinon `undefined`. */
-export function ruleError(rule: LogFilterRule): string | undefined {
+export function ruleError(rule: Omit<LogFilterRule, 'id'>): string | undefined {
   if (rule.mode !== 'regex' || !rule.value) return undefined;
   try {
     new RegExp(rule.value);
@@ -50,7 +50,7 @@ export function ruleError(rule: LogFilterRule): string | undefined {
 }
 
 /** Compile les règles actives et valides en prédicats (les invalides sont ignorées). */
-export function compileRules(rules: readonly LogFilterRule[]): CompiledRule[] {
+export function compileRules(rules: readonly Omit<LogFilterRule, 'id'>[]): CompiledRule[] {
   const compiled: CompiledRule[] = [];
   for (const rule of rules) {
     if (!rule.enabled || !rule.value) continue;
@@ -99,6 +99,30 @@ export function rulesAccept(entry: LogEntry, compiled: readonly CompiledRule[], 
   return !(hide.length && match(hide));
 }
 
+/** Un filtre actif, compilé : ses règles et leur propre combinaison (OU / ET). */
+export interface CompiledFilter {
+  rules: readonly CompiledRule[];
+  join: RulesJoin;
+}
+
+/** Filtre à appliquer : filtre enregistré activé, ou règles propres à l'onglet. */
+export interface FilterSource {
+  rules: readonly Omit<LogFilterRule, 'id'>[];
+  join?: RulesJoin;
+}
+
+/** Compile les filtres actifs ; ceux qui n'ont aucune règle utilisable sont ignorés. */
+export function compileFilters(filters: readonly FilterSource[]): CompiledFilter[] {
+  return filters.map((f) => ({ rules: compileRules(f.rules), join: f.join ?? 'any' })).filter((f) => f.rules.length > 0);
+}
+
+/**
+ * Une ligne est affichée si elle passe **chaque** filtre actif, évalué séparément : activer un
+ * filtre de plus ne mélange jamais ses règles à celles d'un autre. Aucun filtre : tout passe.
+ */
+export const filtersAccept = (entry: LogEntry, filters: readonly CompiledFilter[]): boolean =>
+  filters.every((f) => rulesAccept(entry, f.rules, f.join));
+
 /** Nouvelle règle vide (valeurs par défaut). */
 export function newRule(patch: Partial<LogFilterRule> = {}): LogFilterRule {
   return {
@@ -113,8 +137,8 @@ export function newRule(patch: Partial<LogFilterRule> = {}): LogFilterRule {
   };
 }
 
-/** Résumé d'une règle sur une ligne (encart replié) : « Masquer path contient /health ». */
-export function describeRule(rule: LogFilterRule): string {
+/** Résumé d'une règle sur une ligne (panneau Filtres) : « Masquer path contient /health ». */
+export function describeRule(rule: Omit<LogFilterRule, 'id'>): string {
   const action = rule.action === 'hide' ? 'Masquer' : 'Garder';
   const mode = rule.mode === 'exact' ? '=' : rule.mode === 'regex' ? '~' : 'contient';
   return `${action} ${rule.field || '@message'} ${mode} ${rule.value}`;

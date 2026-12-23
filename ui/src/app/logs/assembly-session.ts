@@ -72,6 +72,8 @@ export class AssemblySession {
   readonly rules = signal<LogFilterRule[]>([]);
   /** Combinaison des règles : OU (au moins une) ou ET (toutes). */
   readonly rulesJoin = signal<RulesJoin>('any');
+  /** Filtres enregistrés activés dans cet onglet, par nom. */
+  readonly activeFilters = signal<string[]>([]);
   readonly paused = signal(false);
   readonly stickToBottom = signal(true);
   readonly seqWhenUnstuck = signal(0);
