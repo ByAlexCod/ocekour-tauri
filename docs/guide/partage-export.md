@@ -22,7 +22,7 @@ pod(s) — pas seulement ce qui est chargé — et propose deux choix :
 
 - **Tout l'historique** : toutes les lignes, sans filtre.
 - **Historique filtré** : l'historique complet, avec les **filtres courants** appliqués
-  (recherche, niveaux, et sources masquées pour un assemblage).
+  (recherche, niveaux, [filtres](filtres.md) cochés, et sources masquées pour un assemblage).
 
 Le format (NDJSON ou texte) suit l'extension choisie, comme pour l'export. Pour un conteneur
 redémarré, les logs de l'**instance précédente** sont inclus quand ils sont encore disponibles.

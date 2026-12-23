@@ -1,4 +1,4 @@
-import { compileFilters, compileRules, describeRule, fieldValue, filtersAccept, newRule, ruleError, rulesAccept } from './log-filters';
+import { compileFilters, compileRules, describeRule, fieldValue, filtersAccept, newRule, ruleError, rulesAccept, usableFilters } from './log-filters';
 import { LogBuffer } from './log-buffer';
 
 const buffer = new LogBuffer(50);
@@ -102,6 +102,13 @@ describe('log-filters', () => {
   it('aucun filtre actif (ou filtre vide) : toutes les lignes', () => {
     expect([health, pay, plain].every((e) => filtersAccept(e, compileFilters([])))).toBe(true);
     expect(compileFilters([{ rules: [] }, { rules: [newRule()] }])).toHaveLength(0);
+  });
+
+  it('téléchargement filtré : transmet seulement les règles appliquées à l’affichage', () => {
+    const rule = newRule({ field: 'level', mode: 'exact', value: 'error', action: 'only' });
+    const { id: _id, ...stored } = rule;
+    const ignored = [newRule(), newRule({ value: 'x', enabled: false }), newRule({ value: '(', mode: 'regex' })];
+    expect(usableFilters([{ rules: [rule, ...ignored], join: 'all' }, { rules: ignored }])).toEqual([{ rules: [stored], join: 'all' }]);
   });
 
   it('résume une règle sur une ligne', () => {

@@ -117,6 +117,20 @@ export function compileFilters(filters: readonly FilterSource[]): CompiledFilter
 }
 
 /**
+ * Filtres à transmettre au cœur (« Historique filtré ») : seulement les règles que l'affichage
+ * applique (actives, remplies, regex valide), sans leur `id`.
+ */
+export const usableFilters = (filters: readonly FilterSource[]) =>
+  filters
+    .map((f) => ({
+      rules: f.rules
+        .filter((r) => r.enabled && r.value && !ruleError(r))
+        .map(({ enabled, field, mode, value, caseSensitive, action }) => ({ enabled, field, mode, value, caseSensitive, action })),
+      join: f.join,
+    }))
+    .filter((f) => f.rules.length > 0);
+
+/**
  * Une ligne est affichée si elle passe **chaque** filtre actif, évalué séparément : activer un
  * filtre de plus ne mélange jamais ses règles à celles d'un autre. Aucun filtre : tout passe.
  */

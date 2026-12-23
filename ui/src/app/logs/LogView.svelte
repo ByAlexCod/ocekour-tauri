@@ -18,7 +18,7 @@
   import { MESSAGE_COLUMN, wrappedCell } from './json-cell';
   import type { LogEntry } from './log-buffer';
   import FiltersPanel from './FiltersPanel.svelte';
-  import { compileFilters } from './log-filters';
+  import { compileFilters, usableFilters } from './log-filters';
   import { ROW_HEIGHT, type LogSession } from './log-session';
   import { type Level, LEVELS } from './parser';
   import { resolveProfile } from './profiles';
@@ -830,7 +830,7 @@
       name = t.kind === 'container' ? `${t.pod}-${t.container}` : t.kind === 'topic' ? t.topic : streamLabel(t);
     }
     try {
-      const result = await api.downloadLogs({ defaultName: name, filtered, search, levels, sources });
+      const result = await api.downloadLogs({ defaultName: name, filtered, search, levels, filters: filtered ? usableFilters(appliedFilters) : undefined, sources });
       if (!result) return;
       const lines = `${result.lines.toLocaleString('fr-FR')} ligne(s) téléchargée(s)`;
       if (result.incomplete?.length) {
@@ -991,7 +991,7 @@
       {#if dlOpen}
         <div class="absolute z-20 mt-1 flex min-w-48 flex-col rounded-md border border-slate-200 bg-white text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900">
           <button type="button" class="px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800" onclick={() => download(false)}>Tout l'historique</button>
-          <button type="button" class="px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800" title="Historique complet, filtres actuels appliqués (recherche, niveaux, sources)" onclick={() => download(true)}
+          <button type="button" class="px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800" title="Historique complet, filtres actuels appliqués (recherche, niveaux, filtres cochés, sources)" onclick={() => download(true)}
             >Historique filtré</button
           >
         </div>
