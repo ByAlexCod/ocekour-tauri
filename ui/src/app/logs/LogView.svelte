@@ -18,7 +18,7 @@
   import { MESSAGE_COLUMN, wrappedCell } from './json-cell';
   import type { LogEntry } from './log-buffer';
   import FiltersPanel from './FiltersPanel.svelte';
-  import { compileFilters, usableFilters } from './log-filters';
+  import { appliedFilters, compileFilters, usableFilters } from './log-filters';
   import { ROW_HEIGHT, type LogSession } from './log-session';
   import { type Level, LEVELS } from './parser';
   import { resolveProfile } from './profiles';
@@ -283,22 +283,25 @@
     const mode = s.searchMode();
     const search = s.search();
     const m = matcher;
-    const filters = appliedFilters;
-    const key = JSON.stringify([[...levels].sort(), mode, search, filters]);
+    const applied = filters;
+    const editing = !!draft;
+    const key = JSON.stringify([[...levels].sort(), mode, search, applied]);
     untrack(() => {
       if (key === s.filterKey) return;
       const textChanged = s.filterKey !== undefined && search.text !== s.filterText;
       s.filterKey = key;
       s.filterText = search.text;
-      const apply = () =>
+      const apply = () => {
+        filterTimer = undefined;
         s.setFilter({
           levels: levels.size === allLevels.length ? undefined : levels,
           matcher: mode === 'filter' ? m : undefined,
           highlight: mode === 'highlight' ? m : undefined,
-          filters: compileFilters(filters),
+          filters: compileFilters(applied),
         });
+      };
       clearTimeout(filterTimer);
-      if (textChanged) filterTimer = setTimeout(apply, SEARCH_DEBOUNCE_MS);
+      if (textChanged || editing) filterTimer = setTimeout(apply, SEARCH_DEBOUNCE_MS);
       else apply();
     });
   });
@@ -355,7 +358,11 @@
     if (!s.stickToBottom()) void tick().then(() => (el.scrollTop = s.scrollTop));
     return () => observer.disconnect();
   });
-  onDestroy(() => clearTimeout(filterTimer));
+  onDestroy(() => {
+    clearTimeout(filterTimer);
+    // Filtre encore en attente : à appliquer au retour sur l'onglet.
+    if (filterTimer !== undefined) s.filterKey = undefined;
+  });
 
   // Colle en bas tant que l'utilisateur ne remonte pas.
   $effect(() => {
@@ -787,11 +794,20 @@
   }
 
   // --- Filtres (panneau de droite) ------------------------------------------------------------------
-  /** Filtres appliqués : filtres enregistrés activés, plus les règles propres à l'onglet. */
-  const appliedFilters = $derived([
-    ...configService.filterPresets.filter((p) => s.activeFilters().includes(p.name)).map(({ rules, join }) => ({ rules, join })),
-    { rules: s.rules(), join: s.rulesJoin() },
-  ]);
+  /** Filtres appliqués aux lignes, aperçu de l'éditeur compris. */
+  const draft = $derived(s.filterDraft.current);
+  const filters = $derived(appliedFilters(configService.filterPresets, s.activeFilters(), { rules: s.rules(), join: s.rulesJoin() }, draft));
+  /** Filtres appliqués, hors aperçu de l'éditeur. */
+  const checkedFilters = $derived(filters.length - appliedFilters([], [], { rules: [] }, draft).length);
+
+  function uncheckFilters() {
+    s.activeFilters.set([]);
+    s.rules.update((list) => list.map((r) => ({ ...r, enabled: false })));
+  }
+
+  // Tout est masqué : dire pourquoi, plutôt qu'une liste vide qui ressemble à un flux muet.
+  const logCount = $derived(Object.values(levelCounts).reduce((sum, n) => sum + n, 0));
+  const allHidden = $derived(at(frame, logCount > 0 && rows.find(-1, 1, (e) => !e.notice) < 0));
 
   // --- Téléchargement de l'historique complet ---------------------------------------------------
   let dlOpen = $state(false);
@@ -812,7 +828,8 @@
     dlOpen = false;
     const api = window.ocekour?.export;
     if (!api) return;
-    const search = filtered && s.search().text ? s.search() : undefined;
+    // « Surligner » n'écarte aucune ligne : la recherche ne filtre qu'en mode « Filtrer ».
+    const search = filtered && s.searchMode() === 'filter' && s.search().text ? s.search() : undefined;
     const levels = filtered && s.levels().size < allLevels.length ? [...s.levels()] : undefined;
     let sources: LogDownloadSource[];
     let name: string;
@@ -830,7 +847,7 @@
       name = t.kind === 'container' ? `${t.pod}-${t.container}` : t.kind === 'topic' ? t.topic : streamLabel(t);
     }
     try {
-      const result = await api.downloadLogs({ defaultName: name, filtered, search, levels, filters: filtered ? usableFilters(appliedFilters) : undefined, sources });
+      const result = await api.downloadLogs({ defaultName: name, filtered, search, levels, filters: filtered ? usableFilters(filters) : undefined, sources });
       if (!result) return;
       const lines = `${result.lines.toLocaleString('fr-FR')} ligne(s) téléchargée(s)`;
       if (result.incomplete?.length) {
@@ -1287,6 +1304,19 @@
         </div>
       </div>
 
+      {#if allHidden}
+        <div class="absolute inset-x-0 top-16 flex flex-col items-center gap-3 px-4 text-center text-sm" role="status">
+          <p class="font-medium">Aucune ligne affichée sur {logCount.toLocaleString('fr-FR')}</p>
+          <div class="flex flex-wrap justify-center gap-2">
+            {#if draft}<button type="button" class="btn" onclick={() => s.filterDraft.close()}>Annuler la modification du filtre</button>{/if}
+            {#if checkedFilters}<button type="button" class="btn" onclick={uncheckFilters}>Tout décocher ({checkedFilters} filtre{checkedFilters > 1 ? 's' : ''})</button>{/if}
+            {#if mode === 'filter' && matcher}<button type="button" class="btn" onclick={() => setSearch({ text: '' })}>Effacer la recherche</button>{/if}
+            {#if s.levels().size < allLevels.length}<button type="button" class="btn" onclick={() => s.levels.set(new Set(allLevels))}>Afficher tous les niveaux</button>{/if}
+            {#if asm && hidden.size}<button type="button" class="btn" onclick={() => [...hidden].forEach((id) => asm.toggleSource(id))}>Afficher toutes les sources</button>{/if}
+          </div>
+        </div>
+      {/if}
+
       {#if newLines > 0}
         <button type="button" class="btn-primary absolute right-6 bottom-4 shadow-lg" onclick={scrollToBottom}>↓ {newLines.toLocaleString('fr-FR')} nouvelle(s) ligne(s)</button>
       {/if}
@@ -1299,6 +1329,6 @@
         <LogDetail entry={selected} highlight={matcher} expand={profile.expand} parseNestedDefault={profile.parseNested} onclose={() => s.selectedSeq.set(null)} />
       </div>
     {/if}
-    <FiltersPanel session={s} columns={profile.columns} shown={rowCount} loaded={loadedCount} />
+    <FiltersPanel session={s} columns={profile.columns} shown={rowCount} loaded={loadedCount} onuncheck={uncheckFilters} />
   </div>
 </div>

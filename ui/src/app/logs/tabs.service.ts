@@ -178,7 +178,14 @@ export class TabsService {
   /** Filtre enregistré renommé (`to`) ou supprimé : suivi dans tous les onglets. */
   replaceFilter(name: string, to?: string) {
     for (const tab of this.tabs()) {
-      if (tab instanceof ExplorerSession || !tab.activeFilters().includes(name)) continue;
+      if (tab instanceof ExplorerSession) continue;
+      // Ouvert dans l'éditeur d'un autre onglet : supprimé, il y devient un nouveau filtre.
+      const draft = tab.filterDraft.current;
+      if (draft?.original === name) {
+        if (to && draft.name === name) draft.name = to;
+        draft.original = to ?? null;
+      }
+      if (!tab.activeFilters().includes(name)) continue;
       tab.activeFilters.update((names) => names.flatMap((n) => (n !== name ? [n] : to ? [to] : [])));
     }
   }

@@ -111,6 +111,39 @@ export interface FilterSource {
   join?: RulesJoin;
 }
 
+/**
+ * Filtres appliqués à un onglet : filtres enregistrés cochés, et règles sans nom de l'onglet. Le
+ * filtre ouvert dans l'éditeur (`draft`) remplace sa version enregistrée, coché ou non : aperçu.
+ */
+export function appliedFilters(
+  presets: readonly (FilterSource & { name: string })[],
+  active: readonly string[],
+  tab: FilterSource,
+  draft?: (FilterSource & { original: string | null }) | null,
+): FilterSource[] {
+  const saved = presets.filter((p) => active.includes(p.name) && p.name !== draft?.original);
+  const sources: FilterSource[] = [...saved];
+  if (!draft || draft.original !== null) sources.push(tab);
+  if (draft) sources.push(draft);
+  return sources.map(({ rules, join }) => ({ rules, join })).filter((f) => f.rules.some((r) => r.enabled && r.value));
+}
+
+/**
+ * Ajoute « field = value » aux règles d'un filtre, à la place des règles vides. Garder deux
+ * champs différents (niveau, puis chemin) : la ligne doit avoir les deux valeurs (ET).
+ */
+export function addValueRule(
+  filter: { rules: readonly LogFilterRule[]; join: RulesJoin },
+  field: string,
+  value: string,
+  action: RuleAction,
+): { rules: LogFilterRule[]; join: RulesJoin } {
+  const rules = filter.rules.filter((r) => r.value);
+  if (rules.some((r) => r.enabled && r.field === field && r.value === value && r.mode === 'exact' && r.action === action)) return { rules, join: filter.join };
+  const narrows = rules.length === 1 && action === 'only' && rules[0].action === 'only' && rules[0].field !== field;
+  return { rules: [...rules, newRule({ field, value, action, mode: 'exact' })], join: narrows ? 'all' : filter.join };
+}
+
 /** Compile les filtres actifs ; ceux qui n'ont aucune règle utilisable sont ignorés. */
 export function compileFilters(filters: readonly FilterSource[]): CompiledFilter[] {
   return filters.map((f) => ({ rules: compileRules(f.rules), join: f.join ?? 'any' })).filter((f) => f.rules.length > 0);

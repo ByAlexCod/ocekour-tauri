@@ -121,6 +121,10 @@
       <span class="relative shrink-0 gap-1 group-hover/row:flex {menuOpen ? 'flex' : 'hidden'}" onfocusout={closeMenuOnBlur}>
         <button type="button" class="detail-action" title="Copier la valeur" onclick={copyValue}>⧉</button>
         {#if configurable && actions}
+          {#if actions.canFilterValue(value)}
+            <button type="button" class="detail-action" title={`Masquer cette valeur : cacher les lignes où ${path} = ${value}`} onclick={() => actions.filterValue(path, value, 'hide')}>Masquer</button>
+            <button type="button" class="detail-action" title={`Garder cette valeur : n'afficher que les lignes où ${path} = ${value}`} onclick={() => actions.filterValue(path, value, 'only')}>Garder</button>
+          {/if}
           <button type="button" class="detail-action" title="Réglages de ce champ pour le workload" aria-haspopup="menu" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>⋯</button>
           {#if menuOpen}
             <div role="menu" class="absolute top-full right-0 z-20 mt-1 w-72 rounded-md border border-slate-200 bg-white py-1 font-sans text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900">
@@ -137,7 +141,7 @@
                 </button>
               {/each}
               {#if !isCollection}
-                <button type="button" role="menuitem" class="menu-item" onclick={() => run(() => actions.filterOn(value))}>Filtrer sur cette valeur</button>
+                <button type="button" role="menuitem" class="menu-item" onclick={() => run(() => actions.filterOn(value))}>Rechercher cette valeur</button>
               {/if}
               <hr class="my-1 border-slate-200 dark:border-slate-700" />
               <button type="button" role="menuitem" class="menu-item" onclick={() => run(copyPath)}>Copier le chemin</button>

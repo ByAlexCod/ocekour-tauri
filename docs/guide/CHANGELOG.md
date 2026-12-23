@@ -12,8 +12,14 @@
   une ligne doit passer tous les filtres. Avant, « + Combiner avec… » mélangeait leurs règles.
 - **Seul** active un filtre et désactive les autres ; **Tout décocher** réaffiche toutes les lignes
   (choisir « aucun » laissait l'ancien filtre appliqué).
+- **Masquer** / **Garder** une valeur depuis le détail d'un log crée le filtre correspondant.
+  « Filtrer sur cette valeur », qui lance une recherche, s'appelle maintenant « Rechercher cette valeur ».
+- **Aperçu en direct** pendant la modification d'un filtre ; la saisie est gardée en changeant d'onglet.
+- Quand tout est masqué, la liste l'indique et propose de décocher les filtres, d'effacer la recherche…
+- Largeur du panneau réglable.
 - Modifier un filtre enregistré le change dans tous les onglets où il est coché.
-- **Télécharger… → Historique filtré** applique aussi les filtres cochés (il les ignorait).
+- **Télécharger… → Historique filtré** applique aussi les filtres cochés (il les ignorait),
+  et n'applique plus la recherche en mode *Surligner*.
 
 ## 2.5.0
 

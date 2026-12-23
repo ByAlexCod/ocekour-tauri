@@ -11,15 +11,16 @@ par exemple, pour cacher tous les logs d'un certain `path`.
 - **Replié**, c'est une fine bande à droite : le nombre et le nom des filtres actifs. Cliquer la
   bande ouvre le panneau.
 - **Ouvert**, il liste les filtres. **Replier »** le referme ; les filtres cochés restent appliqués.
-- Ouvert ou replié : mémorisé pour les autres onglets et le lancement suivant.
+- **Largeur** : glisser le bord gauche du panneau ; double-clic pour revenir à la largeur par défaut.
+- Ouvert ou replié, et largeur : mémorisé pour les autres onglets et le lancement suivant.
 
 ## Activer des filtres
 
 | Élément | Rôle |
 | ------- | ---- |
 | Case d'un filtre | Active / désactive ce filtre dans l'onglet |
-| **Seul** (au survol) | Active ce filtre et désactive les autres |
-| **Modifier** (au survol) | Ouvre le filtre pour changer son nom et ses règles, ou le supprimer |
+| **Seul** | Active ce filtre et désactive les autres |
+| **Modifier** | Ouvre le filtre pour changer son nom et ses règles, ou le supprimer |
 | **Tout décocher** | Désactive tous les filtres |
 | **+ Nouveau filtre** | Crée un filtre |
 
@@ -27,6 +28,8 @@ par exemple, pour cacher tous les logs d'un certain `path`.
   mélangent pas à celles d'un autre. Ex. « API paiement » + « Erreurs » → seulement les erreurs de
   l'API paiement.
 - **Aucun filtre coché** : toutes les lignes s'affichent.
+- **Tout est masqué** : la liste l'indique et propose de décocher les filtres, d'effacer la recherche
+  ou de réafficher les niveaux.
 
 ## Créer et modifier un filtre
 
@@ -35,6 +38,18 @@ par exemple, pour cacher tous les logs d'un certain `path`.
   les onglets où il est coché.
 - **Sans nom**, il reste dans cet onglet (« Sans nom »). **Modifier** permet de lui donner un nom plus
   tard. Un onglet a au plus un filtre sans nom.
+
+- **Aperçu en direct** : pendant la saisie, les lignes de l'onglet suivent le filtre modifié, même s'il
+  n'est pas coché. **Annuler** revient à l'état précédent ; **Enregistrer** le coche dans cet onglet.
+- La saisie est gardée si vous changez d'onglet ou repliez le panneau (« Modification en cours »),
+  pas à la fermeture d'Ocekour.
+
+## Partir d'un log
+
+Dans le [détail d'une ligne](lecture-des-logs.md), survolez un champ : **Masquer** cache les lignes qui
+ont cette valeur, **Garder** n'affiche qu'elles. La règle s'ajoute au filtre ouvert dans l'éditeur, sinon
+au filtre sans nom de l'onglet ; le résultat est visible aussitôt, il reste à **Appliquer** ou à donner
+un nom pour l'enregistrer. Garder deux champs différents (niveau, puis chemin) exige les deux valeurs.
 
 ## Une règle
 

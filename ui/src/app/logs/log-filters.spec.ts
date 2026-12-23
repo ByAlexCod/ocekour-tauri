@@ -1,4 +1,4 @@
-import { compileFilters, compileRules, describeRule, fieldValue, filtersAccept, newRule, ruleError, rulesAccept, usableFilters } from './log-filters';
+import { addValueRule, appliedFilters, compileFilters, compileRules, describeRule, fieldValue, filtersAccept, newRule, ruleError, rulesAccept, usableFilters } from './log-filters';
 import { LogBuffer } from './log-buffer';
 
 const buffer = new LogBuffer(50);
@@ -109,6 +109,28 @@ describe('log-filters', () => {
     const { id: _id, ...stored } = rule;
     const ignored = [newRule(), newRule({ value: 'x', enabled: false }), newRule({ value: '(', mode: 'regex' })];
     expect(usableFilters([{ rules: [rule, ...ignored], join: 'all' }, { rules: ignored }])).toEqual([{ rules: [stored], join: 'all' }]);
+  });
+
+  it('filtre ouvert dans l’éditeur : remplace sa version enregistrée, coché ou non', () => {
+    const [a, b, tab, edited] = ['a', 'b', 'tab', 'edited'].map((value) => [newRule({ value })]);
+    const presets = [{ name: 'A', rules: a }, { name: 'B', rules: b }];
+    const values = (...args: Parameters<typeof appliedFilters>) => appliedFilters(...args).map((f) => f.rules[0].value);
+    expect(values(presets, ['A'], { rules: tab })).toEqual(['a', 'tab']);
+    expect(values(presets, ['A'], { rules: tab }, { original: 'A', rules: edited })).toEqual(['tab', 'edited']);
+    expect(values(presets, ['A'], { rules: tab }, { original: 'B', rules: edited })).toEqual(['a', 'tab', 'edited']);
+    expect(values(presets, ['A'], { rules: tab }, { original: null, rules: edited })).toEqual(['a', 'edited']);
+    expect(values(presets, [], { rules: [] })).toEqual([]);
+  });
+
+  it('masquer / garder une valeur : remplace la règle vide, sans doublon', () => {
+    const first = addValueRule({ rules: [newRule()], join: 'any' }, 'path', '/health', 'hide');
+    expect(first.rules.map(describeRule)).toEqual(['Masquer path = /health']);
+    expect(addValueRule(first, 'path', '/health', 'hide').rules).toHaveLength(1);
+    // Masquer s'accumule en OU ; garder deux champs différents les exige tous les deux.
+    expect(addValueRule(first, 'path', '/metrics', 'hide').join).toBe('any');
+    const kept = addValueRule({ rules: [], join: 'any' }, 'level', 'error', 'only');
+    expect(addValueRule(kept, 'level', 'warn', 'only').join).toBe('any');
+    expect(addValueRule(kept, 'path', '/api/pay', 'only').join).toBe('all');
   });
 
   it('résume une règle sur une ligne', () => {

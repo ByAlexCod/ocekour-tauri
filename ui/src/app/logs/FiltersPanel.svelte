@@ -1,8 +1,10 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { FilterPreset } from '../../../shared/api';
+  import Resizer from '../shared/Resizer.svelte';
+  import { storedWidth } from '../shared/resizer';
   import { configService } from '../core/config.svelte';
   import type { AssemblySession } from './assembly-session';
+  import { fieldActions } from './field-actions';
   import { compileRules, describeRule, type LogFilterRule, newRule, ruleError, type RulesJoin } from './log-filters';
   import type { LogSession } from './log-session';
   import { tabsService } from './tabs.service';
@@ -17,6 +19,7 @@
     columns,
     shown,
     loaded,
+    onuncheck,
   }: {
     session: LogSession | AssemblySession;
     /** Champs proposés à la saisie (colonnes du profil). */
@@ -24,10 +27,17 @@
     /** Lignes affichées / chargées dans l'onglet. */
     shown: number;
     loaded: number;
+    /** Tout décocher. */
+    onuncheck: () => void;
   } = $props();
 
   // Session figée pour la vie du composant, comme dans LogView.
   const s = untrack(() => session);
+
+  const actions = fieldActions();
+  const WIDTH_KEY = 'ocekour.filtres.width';
+  const DEFAULT_WIDTH = 320;
+  let width = $state(storedWidth(WIDTH_KEY, DEFAULT_WIDTH));
 
   const OPEN_KEY = 'ocekour.filtres.ouverts';
   let open = $state(readOpen());
@@ -60,28 +70,27 @@
     s.activeFilters.set(name === null ? [] : [name]);
     setTabRules(name === null);
   }
-  function showAll() {
-    s.activeFilters.set([]);
-    setTabRules(false);
-  }
 
   // --- Éditeur ------------------------------------------------------------------------------------
-  /** `original` : filtre enregistré modifié ; `null` : nouveau filtre ou règles sans nom. */
-  interface Draft {
-    original: string | null;
-    name: string;
-    join: RulesJoin;
-    rules: LogFilterRule[];
-  }
-  let draft = $state<Draft | null>(null);
+  /** Portée par la session : gardée en changeant d'onglet, appliquée en direct aux lignes. */
+  const draft = $derived(s.filterDraft.current);
   let busy = $state(false);
   const draftName = $derived(draft?.name.trim() ?? '');
   const nameTaken = $derived(!!draft && draftName !== draft.original && presets.some((p) => p.name === draftName));
   const draftValid = $derived(!!draft && compileRules(draft.rules.map((r) => ({ ...r, enabled: true }))).length > 0 && !draft.rules.some(ruleError));
 
-  const editPreset = (p: FilterPreset) => (draft = { original: p.name, name: p.name, join: p.join ?? 'any', rules: p.rules.map((r) => newRule(r)) });
-  /** Règles sans nom de l'onglet, ou une première règle à remplir. */
-  const editTabRules = () => (draft = { original: null, name: '', join: s.rulesJoin(), rules: tabRules.length ? tabRules.map((r) => ({ ...r })) : [newRule()] });
+  const editTabRules = () => s.filterDraft.editTabRules(s.rules(), s.rulesJoin());
+
+  // « Masquer / Garder cette valeur » demandé depuis le détail.
+  $effect(() => {
+    const request = actions?.ruleRequest();
+    if (!request) return;
+    untrack(() => {
+      actions!.ruleRequest.set(null);
+      s.filterDraft.addValue(request.field, request.value, request.action, s.rules(), s.rulesJoin());
+      setOpen(true);
+    });
+  });
 
   /** Avec un nom : enregistré pour tous les onglets, et activé ici. Sans nom : pour cet onglet. */
   async function save() {
@@ -93,7 +102,7 @@
       if (original !== null) return;
       s.rules.set(rules);
       s.rulesJoin.set(join);
-      draft = null;
+      s.filterDraft.close();
       return;
     }
     busy = true;
@@ -109,9 +118,10 @@
       if (original === null) {
         s.rules.set([]);
         s.rulesJoin.set('any');
-        if (!isActive(name)) toggle(name);
       }
-      draft = null;
+      // Coché : les lignes restent celles de l'aperçu.
+      if (!isActive(name)) toggle(name);
+      s.filterDraft.close();
     } finally {
       busy = false;
     }
@@ -122,33 +132,32 @@
     const { original } = draft;
     if (original === null) {
       s.rules.set([]);
-      draft = null;
+      s.filterDraft.close();
       return;
     }
     if (!confirm(`Supprimer le filtre « ${original} » ? Il disparaîtra de tous les onglets.`)) return;
     await configService.deleteFilterPreset(original);
     if (presets.some((p) => p.name === original)) return;
     tabsService.replaceFilter(original);
-    draft = null;
+    s.filterDraft.close();
   }
 </script>
 
 {#snippet filterRow(name: string, label: string, checked: boolean, rules: readonly Omit<LogFilterRule, 'id'>[], join: RulesJoin, ontoggle: () => void, ononly: () => void, onedit: () => void)}
   {@const used = rules.filter((r) => r.value && (r.enabled || name === ''))}
-  <li class="group relative rounded-md px-2 py-1.5 {checked ? 'bg-sky-50 dark:bg-sky-950/60' : 'hover:bg-slate-50 dark:hover:bg-slate-900'}">
-    <label class="flex cursor-pointer items-start gap-2">
+  <li class="flex items-start gap-1 rounded-md px-2 py-1.5 {checked ? 'bg-sky-50 dark:bg-sky-950/60' : 'hover:bg-slate-50 dark:hover:bg-slate-900'}">
+    <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
       <input type="checkbox" class="mt-0.5" {checked} aria-label={'Activer le filtre ' + label} onchange={ontoggle} />
       <span class="min-w-0 flex-1">
-        <span class="block truncate text-sm {checked ? 'font-medium' : ''} {name ? '' : 'italic'}" title={label}>{label}</span>
+        <span class="block text-sm break-words {checked ? 'font-medium' : ''} {name ? '' : 'italic'}" title={label}>{label}</span>
         {#each used as rule, i (i)}
           <span class="block break-words text-slate-500 dark:text-slate-400" title={describeRule(rule)}>{i ? (join === 'all' ? 'et ' : 'ou ') : ''}{describeRule(rule)}</span>
         {/each}
       </span>
     </label>
-    <!-- Par-dessus le nom, au survol ou au clavier : le nom garde toute la largeur. -->
-    <span class="absolute top-1.5 right-1.5 flex gap-1 rounded-md bg-white opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 dark:bg-slate-900">
-      <button type="button" class="btn px-1.5 py-0 text-xs" title="Activer ce filtre et désactiver les autres" onclick={ononly}>Seul</button>
-      <button type="button" class="btn px-1.5 py-0 text-xs" aria-label={'Modifier le filtre ' + label} onclick={onedit}>Modifier</button>
+    <span class="flex shrink-0">
+      <button type="button" class="row-action" title="Activer ce filtre et désactiver les autres" onclick={ononly}>Seul</button>
+      <button type="button" class="row-action" aria-label={'Modifier le filtre ' + label} onclick={onedit}>Modifier</button>
     </span>
   </li>
 {/snippet}
@@ -164,6 +173,7 @@
   >
     <span aria-hidden="true">«</span>
     <span class="font-medium [writing-mode:vertical-rl]">Filtres</span>
+    {#if draft}<span class="rounded bg-amber-100 px-0.5 py-1.5 text-amber-800 [writing-mode:vertical-rl] dark:bg-amber-900 dark:text-amber-200">Modification en cours</span>{/if}
     {#if activeNames.length}
       <span class="rounded-full bg-sky-600 px-1.5 text-[10px] font-semibold text-white">{activeNames.length}</span>
       {#each activeNames as name (name)}
@@ -172,7 +182,8 @@
     {/if}
   </button>
 {:else}
-  <aside class="flex w-72 shrink-0 flex-col border-l border-slate-200 text-xs dark:border-slate-800" aria-label="Filtres">
+  <Resizer label="Redimensionner les filtres" storageKey={WIDTH_KEY} defaultWidth={DEFAULT_WIDTH} min={240} maxRatio={0.5} direction={-1} bind:width />
+  <aside class="flex shrink-0 flex-col text-xs" style:width="{width}px" aria-label="Filtres">
     <div class="flex h-6 shrink-0 items-center gap-2 border-b border-slate-200 bg-slate-50 px-2 dark:border-slate-800 dark:bg-slate-900">
       <span class="font-medium">{draft ? (draft.original !== null ? 'Modifier le filtre' : 'Nouveau filtre') : 'Filtres'}</span>
       <button type="button" class="ml-auto rounded px-1 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800" aria-expanded="true" title="Replier (les filtres restent appliqués)" onclick={() => setOpen(false)}>Replier »</button>
@@ -188,6 +199,10 @@
         }}
       >
         <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+          <p class="text-slate-500">
+            Aperçu en direct : <span class="tabular-nums">{shown.toLocaleString('fr-FR')} lignes sur {loaded.toLocaleString('fr-FR')}</span>.
+            {#if d.original !== null}Enregistrer change ce filtre dans tous les onglets.{/if}
+          </p>
           <label class="flex flex-col gap-1">
             <span class="text-slate-500">Nom</span>
             <input class="input" placeholder="ex. Erreurs" maxlength="100" bind:value={d.name} />
@@ -243,18 +258,18 @@
         </div>
         <div class="flex items-center gap-1.5 border-t border-slate-200 p-2 dark:border-slate-800">
           <button type="submit" class="btn-primary py-0.5 text-xs" disabled={!draftValid || nameTaken || busy || (d.original !== null && !draftName)}>{draftName ? 'Enregistrer' : 'Appliquer'}</button>
-          <button type="button" class="btn py-0.5 text-xs" onclick={() => (draft = null)}>Annuler</button>
+          <button type="button" class="btn py-0.5 text-xs" onclick={() => s.filterDraft.close()}>Annuler</button>
           {#if d.original !== null || tabRules.length}<button type="button" class="btn ml-auto py-0.5 text-xs text-red-600 dark:text-red-400" onclick={remove}>Supprimer</button>{/if}
         </div>
       </form>
     {:else}
       <div class="flex items-center gap-2 px-3 py-2 text-slate-500">
         <span class="tabular-nums">{shown.toLocaleString('fr-FR')} lignes sur {loaded.toLocaleString('fr-FR')}</span>
-        <button type="button" class="btn ml-auto py-0 text-xs" title="Désactiver tous les filtres" disabled={!activeNames.length} onclick={showAll}>Tout décocher</button>
+        <button type="button" class="btn ml-auto py-0 text-xs" title="Désactiver tous les filtres" disabled={!activeNames.length} onclick={onuncheck}>Tout décocher</button>
       </div>
       <ul class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1">
         {#each presets as p (p.name)}
-          {@render filterRow(p.name, p.name, isActive(p.name), p.rules, p.join ?? 'any', () => toggle(p.name), () => only(p.name), () => editPreset(p))}
+          {@render filterRow(p.name, p.name, isActive(p.name), p.rules, p.join ?? 'any', () => toggle(p.name), () => only(p.name), () => s.filterDraft.editPreset(p))}
         {/each}
         {#if tabRules.length}
           {@render filterRow('', 'Sans nom (cet onglet)', tabRulesOn, tabRules, s.rulesJoin(), () => setTabRules(!tabRulesOn), () => only(null), editTabRules)}
