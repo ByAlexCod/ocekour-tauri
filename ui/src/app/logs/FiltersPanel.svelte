@@ -66,10 +66,6 @@
 
   const toggle = (name: string) => s.activeFilters.update((names) => (names.includes(name) ? names.filter((n) => n !== name) : [...names, name]));
   const setTabRules = (enabled: boolean) => s.rules.update((list) => list.map((r) => ({ ...r, enabled })));
-  function only(name: string | null) {
-    s.activeFilters.set(name === null ? [] : [name]);
-    setTabRules(name === null);
-  }
 
   // --- Éditeur ------------------------------------------------------------------------------------
   /** Portée par la session : gardée en changeant d'onglet, appliquée en direct aux lignes. */
@@ -143,7 +139,7 @@
   }
 </script>
 
-{#snippet filterRow(name: string, label: string, checked: boolean, rules: readonly Omit<LogFilterRule, 'id'>[], join: RulesJoin, ontoggle: () => void, ononly: () => void, onedit: () => void)}
+{#snippet filterRow(name: string, label: string, checked: boolean, rules: readonly Omit<LogFilterRule, 'id'>[], join: RulesJoin, ontoggle: () => void, onedit: () => void)}
   {@const used = rules.filter((r) => r.value && (r.enabled || name === ''))}
   <li class="flex items-start gap-1 rounded-md px-2 py-1.5 {checked ? 'bg-sky-50 dark:bg-sky-950/60' : 'hover:bg-slate-50 dark:hover:bg-slate-900'}">
     <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
@@ -156,7 +152,6 @@
       </span>
     </label>
     <span class="flex shrink-0">
-      <button type="button" class="row-action" title="Activer ce filtre et désactiver les autres" onclick={ononly}>Seul</button>
       <button type="button" class="row-action" aria-label={'Modifier le filtre ' + label} onclick={onedit}>Modifier</button>
     </span>
   </li>
@@ -269,10 +264,10 @@
       </div>
       <ul class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1">
         {#each presets as p (p.name)}
-          {@render filterRow(p.name, p.name, isActive(p.name), p.rules, p.join ?? 'any', () => toggle(p.name), () => only(p.name), () => s.filterDraft.editPreset(p))}
+          {@render filterRow(p.name, p.name, isActive(p.name), p.rules, p.join ?? 'any', () => toggle(p.name), () => s.filterDraft.editPreset(p))}
         {/each}
         {#if tabRules.length}
-          {@render filterRow('', 'Sans nom (cet onglet)', tabRulesOn, tabRules, s.rulesJoin(), () => setTabRules(!tabRulesOn), () => only(null), editTabRules)}
+          {@render filterRow('', 'Sans nom (cet onglet)', tabRulesOn, tabRules, s.rulesJoin(), () => setTabRules(!tabRulesOn), editTabRules)}
         {/if}
         {#if !presets.length && !tabRules.length}<li class="px-2 py-1 text-slate-500">Aucun filtre. Créez-en un pour masquer ou garder des lignes selon un champ.</li>{/if}
       </ul>

@@ -10,7 +10,7 @@
   hauteur. Replié, il affiche le nom des filtres actifs.
 - **Une case par filtre** : plusieurs filtres cochés s'appliquent chacun avec ses propres règles, et
   une ligne doit passer tous les filtres. Avant, « + Combiner avec… » mélangeait leurs règles.
-- **Seul** active un filtre et désactive les autres ; **Tout décocher** réaffiche toutes les lignes
+- **Tout décocher** réaffiche toutes les lignes
   (choisir « aucun » laissait l'ancien filtre appliqué).
 - **Masquer** / **Garder** une valeur depuis le détail d'un log crée le filtre correspondant.
   « Filtrer sur cette valeur », qui lance une recherche, s'appelle maintenant « Rechercher cette valeur ».

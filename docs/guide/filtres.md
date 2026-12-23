@@ -19,7 +19,6 @@ par exemple, pour cacher tous les logs d'un certain `path`.
 | Élément | Rôle |
 | ------- | ---- |
 | Case d'un filtre | Active / désactive ce filtre dans l'onglet |
-| **Seul** | Active ce filtre et désactive les autres |
 | **Modifier** | Ouvre le filtre pour changer son nom et ses règles, ou le supprimer |
 | **Tout décocher** | Désactive tous les filtres |
 | **+ Nouveau filtre** | Crée un filtre |
