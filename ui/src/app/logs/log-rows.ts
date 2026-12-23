@@ -1,6 +1,6 @@
 import type { Matcher } from './filter';
 import type { LogBuffer, LogEntry } from './log-buffer';
-import { type CompiledRule, type RulesJoin, rulesAccept } from './log-filters';
+import { type CompiledFilter, filtersAccept } from './log-filters';
 import type { Level } from './parser';
 import type { RowGeometry } from './row-layout';
 
@@ -14,10 +14,8 @@ export interface RowFilter {
   highlight?: Matcher;
   /** Assemblage : ids de sources masquées (lignes exclues de l'affichage). */
   hiddenSources?: ReadonlySet<string>;
-  /** Règles de filtre (masquer / garder seul) par champ. */
-  rules?: readonly CompiledRule[];
-  /** Combinaison des règles : OU (défaut) ou ET. */
-  rulesJoin?: RulesJoin;
+  /** Filtres actifs (règles par champ) : une ligne doit passer chacun d'eux. */
+  filters?: readonly CompiledFilter[];
 }
 
 /**
@@ -90,11 +88,11 @@ export class LogRows implements RowGeometry {
 
   private accepts(entry: LogEntry): boolean {
     if (entry.notice) return true;
-    const { levels, matcher, hiddenSources, rules, rulesJoin } = this.filter;
+    const { levels, matcher, hiddenSources, filters } = this.filter;
     if (hiddenSources?.size && entry.source && hiddenSources.has(entry.source.id)) return false;
     if (levels && !levels.has(entry.parsed.level)) return false;
     if (matcher && !matcher.test(entry.haystack)) return false;
-    if (rules?.length && !rulesAccept(entry, rules, rulesJoin)) return false;
+    if (filters?.length && !filtersAccept(entry, filters)) return false;
     return true;
   }
 

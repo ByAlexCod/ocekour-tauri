@@ -2,6 +2,25 @@
 
 [← Sommaire](README.md)
 
+## 2.6.0
+
+**Filtres : panneau à droite, filtres activés indépendamment**
+
+- Les filtres passent dans un **panneau rétractable à droite** des logs et ne prennent plus de
+  hauteur. Replié, il affiche le nom des filtres actifs.
+- **Une case par filtre** : plusieurs filtres cochés s'appliquent chacun avec ses propres règles, et
+  une ligne doit passer tous les filtres. Avant, « + Combiner avec… » mélangeait leurs règles.
+- **Tout décocher** réaffiche toutes les lignes
+  (choisir « aucun » laissait l'ancien filtre appliqué).
+- **Masquer** / **Garder** une valeur depuis le détail d'un log crée le filtre correspondant.
+  « Filtrer sur cette valeur », qui lance une recherche, s'appelle maintenant « Rechercher cette valeur ».
+- **Aperçu en direct** pendant la modification d'un filtre ; la saisie est gardée en changeant d'onglet.
+- Quand tout est masqué, la liste l'indique et propose de décocher les filtres, d'effacer la recherche…
+- Largeur du panneau réglable.
+- Modifier un filtre enregistré le change dans tous les onglets où il est coché.
+- **Télécharger… → Historique filtré** applique aussi les filtres cochés (il les ignorait),
+  et n'applique plus la recherche en mode *Surligner*.
+
 ## 2.5.0
 
 **Kafka : offsets par partition**

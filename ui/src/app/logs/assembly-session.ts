@@ -1,6 +1,7 @@
 import { signal } from '../core/signals.svelte';
 import type { SourceErrorInfo, StreamEvent, StreamOptions, StreamState } from '../../../shared/api';
 import type { SearchOptions } from './filter';
+import { FilterDraftState } from './filter-draft.svelte';
 import type { LogFilterRule, RulesJoin } from './log-filters';
 import { type LineSource, LogBuffer, timeKey } from './log-buffer';
 import { type RowFilter, LogRows } from './log-rows';
@@ -72,6 +73,10 @@ export class AssemblySession {
   readonly rules = signal<LogFilterRule[]>([]);
   /** Combinaison des règles : OU (au moins une) ou ET (toutes). */
   readonly rulesJoin = signal<RulesJoin>('any');
+  /** Filtres enregistrés activés dans cet onglet, par nom. */
+  readonly activeFilters = signal<string[]>([]);
+  /** Filtre ouvert dans l'éditeur, appliqué en direct. */
+  readonly filterDraft = new FilterDraftState();
   readonly paused = signal(false);
   readonly stickToBottom = signal(true);
   readonly seqWhenUnstuck = signal(0);

@@ -15,6 +15,8 @@ export interface TabState {
   rules?: LogFilterRule[];
   /** Combinaison des règles (OU par défaut). */
   rulesJoin?: RulesJoin;
+  /** Filtres enregistrés activés, par nom. */
+  activeFilters?: string[];
   prefix?: string;
   /** Assemblage : sources masquées (ids de membres). */
   hiddenSources?: string[];

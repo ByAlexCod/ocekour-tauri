@@ -69,6 +69,33 @@ async fn fichier_complet_texte_et_ndjson() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn historique_filtre_applique_les_filtres_par_champ() {
+    let (t, ui) = setup().await;
+    let file = t.path("app.log");
+    // Plus de lignes que la limite : seules les lignes gardées par les filtres comptent.
+    let total = crate::api::DOWNLOAD_CAP * 2;
+    let line = |i: usize| format!(r#"{{"level":"{}","path":"{}","n":{i}}}"#, if i % 4 < 2 { "error" } else { "info" }, if i % 2 == 0 { "/api/pay" } else { "/health" });
+    std::fs::write(&file, (0..total).map(|i| line(i) + "\n").collect::<String>()).unwrap();
+    let rule = |field: &str, value: &str| json!({ "enabled": true, "field": field, "mode": "exact", "value": value, "caseSensitive": false, "action": "only" });
+    let filters = json!([{ "rules": [rule("path", "/api/pay")] }, { "rules": [rule("level", "error")], "join": "any" }]);
+
+    let (r, written) = download(&t, &ui, "f.log", json!({ "defaultName": "x", "filtered": true, "filters": filters, "sources": [local(&file)] })).await;
+    let r = r.unwrap();
+    let expected: Vec<String> = (0..total).filter(|i| i % 4 == 0).map(line).collect();
+    assert_eq!(written.lines().collect::<Vec<_>>(), expected);
+    assert_eq!(r["truncated"], false);
+
+    // « Tout l'historique » les ignore.
+    let (r, _) = download(&t, &ui, "t.log", json!({ "defaultName": "x", "filtered": false, "filters": filters, "sources": [local(&file)] })).await;
+    assert_eq!(r.unwrap()["lines"], crate::api::DOWNLOAD_CAP);
+
+    // Filtre illisible : erreur, pas un fichier non filtré.
+    let bad = json!([{ "rules": [{ "enabled": true, "field": "path", "mode": "regex", "value": "(", "caseSensitive": false, "action": "hide" }] }]);
+    let (r, _) = download(&t, &ui, "e.log", json!({ "defaultName": "x", "filtered": true, "filters": bad, "sources": [local(&file)] })).await;
+    assert!(r.unwrap_err().contains("Expression régulière invalide"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn fichier_encodage_windows_1252() {
     let (t, ui) = setup().await;
     let file = t.path("ancien.log");

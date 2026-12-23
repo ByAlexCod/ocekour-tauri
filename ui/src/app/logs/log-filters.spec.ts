@@ -1,4 +1,4 @@
-import { compileRules, describeRule, fieldValue, newRule, ruleError, rulesAccept } from './log-filters';
+import { addValueRule, appliedFilters, compileFilters, compileRules, describeRule, fieldValue, filtersAccept, newRule, ruleError, rulesAccept, usableFilters } from './log-filters';
 import { LogBuffer } from './log-buffer';
 
 const buffer = new LogBuffer(50);
@@ -86,6 +86,51 @@ describe('log-filters', () => {
       newRule({ field: 'level', mode: 'exact', value: 'error' }),
     ]);
     expect([health, pay, plain].map((e) => rulesAccept(e, rules, 'all'))).toEqual([true, false, false]);
+  });
+
+  it('filtres combinés : chacun garde ses règles, une ligne doit passer tous les filtres', () => {
+    const errors = { rules: [newRule({ field: 'level', mode: 'exact', value: 'error', action: 'only' })] };
+    const api = { rules: [newRule({ field: 'path', value: '/api', action: 'only' }), newRule({ field: 'path', value: '/health', action: 'only' })] };
+    const noHealth = { rules: [newRule({ field: 'path', value: '/health' })] };
+    const shown = (...filters: Parameters<typeof compileFilters>[0]) => [health, pay, plain].map((e) => filtersAccept(e, compileFilters(filters)));
+    expect(shown(api)).toEqual([true, true, false]);
+    // Les règles de `errors` ne s'ajoutent pas (OU) à celles de `api` : les deux filtres s'appliquent.
+    expect(shown(api, errors)).toEqual([false, true, false]);
+    expect(shown(api, noHealth)).toEqual([false, true, false]);
+  });
+
+  it('aucun filtre actif (ou filtre vide) : toutes les lignes', () => {
+    expect([health, pay, plain].every((e) => filtersAccept(e, compileFilters([])))).toBe(true);
+    expect(compileFilters([{ rules: [] }, { rules: [newRule()] }])).toHaveLength(0);
+  });
+
+  it('téléchargement filtré : transmet seulement les règles appliquées à l’affichage', () => {
+    const rule = newRule({ field: 'level', mode: 'exact', value: 'error', action: 'only' });
+    const { id: _id, ...stored } = rule;
+    const ignored = [newRule(), newRule({ value: 'x', enabled: false }), newRule({ value: '(', mode: 'regex' })];
+    expect(usableFilters([{ rules: [rule, ...ignored], join: 'all' }, { rules: ignored }])).toEqual([{ rules: [stored], join: 'all' }]);
+  });
+
+  it('filtre ouvert dans l’éditeur : remplace sa version enregistrée, coché ou non', () => {
+    const [a, b, tab, edited] = ['a', 'b', 'tab', 'edited'].map((value) => [newRule({ value })]);
+    const presets = [{ name: 'A', rules: a }, { name: 'B', rules: b }];
+    const values = (...args: Parameters<typeof appliedFilters>) => appliedFilters(...args).map((f) => f.rules[0].value);
+    expect(values(presets, ['A'], { rules: tab })).toEqual(['a', 'tab']);
+    expect(values(presets, ['A'], { rules: tab }, { original: 'A', rules: edited })).toEqual(['tab', 'edited']);
+    expect(values(presets, ['A'], { rules: tab }, { original: 'B', rules: edited })).toEqual(['a', 'tab', 'edited']);
+    expect(values(presets, ['A'], { rules: tab }, { original: null, rules: edited })).toEqual(['a', 'edited']);
+    expect(values(presets, [], { rules: [] })).toEqual([]);
+  });
+
+  it('masquer / garder une valeur : remplace la règle vide, sans doublon', () => {
+    const first = addValueRule({ rules: [newRule()], join: 'any' }, 'path', '/health', 'hide');
+    expect(first.rules.map(describeRule)).toEqual(['Masquer path = /health']);
+    expect(addValueRule(first, 'path', '/health', 'hide').rules).toHaveLength(1);
+    // Masquer s'accumule en OU ; garder deux champs différents les exige tous les deux.
+    expect(addValueRule(first, 'path', '/metrics', 'hide').join).toBe('any');
+    const kept = addValueRule({ rules: [], join: 'any' }, 'level', 'error', 'only');
+    expect(addValueRule(kept, 'level', 'warn', 'only').join).toBe('any');
+    expect(addValueRule(kept, 'path', '/api/pay', 'only').join).toBe('all');
   });
 
   it('résume une règle sur une ligne', () => {

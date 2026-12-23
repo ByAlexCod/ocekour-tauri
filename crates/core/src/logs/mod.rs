@@ -1,6 +1,7 @@
 //! Lignes de logs côté cœur : analyse, recherche, profils, export et liens de partage (les
 //! mêmes règles que l'interface, pour le MCP et le téléchargement d'historique).
 
+pub mod filters;
 pub mod parser;
 pub mod share;
 

@@ -96,6 +96,7 @@ fn read_request(a: &Value, default_max: usize) -> ReadRequest {
             case_sensitive: a.bool("casse").unwrap_or(false),
         }),
         levels: a["niveaux"].as_array().map(|l| l.iter().filter_map(|v| v.as_str().and_then(Level::parse)).collect()),
+        filters: vec![],
         max_lines: a.int("max").map(|m| m as usize).unwrap_or(default_max),
         until_end: false,
     }

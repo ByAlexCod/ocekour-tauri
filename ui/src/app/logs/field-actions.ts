@@ -4,6 +4,7 @@ import type { ProfileEdit } from '../../../shared/api';
 import { analytics } from '../core/analytics';
 import { configService } from '../core/config.svelte';
 import { notifications } from '../core/notification.svelte';
+import type { RuleAction } from './log-filters';
 import type { ResolvedProfile } from './profiles';
 
 export type FieldRole = 'time' | 'level' | 'message';
@@ -16,6 +17,20 @@ export class FieldActions {
   readonly profile = signal<ResolvedProfile | undefined>(undefined);
   /** Dernière demande « filtrer sur cette valeur » (traitée par la vue du flux). */
   readonly filterRequest = signal<{ text: string } | null>(null);
+
+  /** Dernière demande « masquer / garder cette valeur » (traitée par le panneau Filtres). */
+  readonly ruleRequest = signal<{ field: string; value: string; action: RuleAction } | null>(null);
+
+  /** Valeur utilisable dans une règle : simple, non vide, sur une ligne. */
+  canFilterValue(value: unknown): boolean {
+    if (value === null || value === undefined || typeof value === 'object') return false;
+    const text = String(value);
+    return text !== '' && text.length <= 500 && !/[\r\n]/.test(text);
+  }
+
+  filterValue(field: string, value: unknown, action: RuleAction) {
+    this.ruleRequest.set({ field, value: String(value), action });
+  }
 
   filterOn(value: unknown) {
     const text = typeof value === 'string' ? value : JSON.stringify(value);
