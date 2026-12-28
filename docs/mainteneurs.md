@@ -49,6 +49,13 @@ forks : leur paquet est un build de développement.
 3. Le workflow **release** construit `Ocekour-<version>.zip` (clés de production) et publie la
    Release GitHub, avec la section de la version du CHANGELOG en notes.
 
+Une release créée depuis l'interface de GitHub (*Draft a new release* avec un nouveau tag)
+déclenche le même workflow. Si le code n'a pas été passé à la version du tag, le paquet est
+quand même construit à la version du tag, avec un avertissement dans le run : faites ensuite
+la PR de version. Si un run de release a échoué, relancez-le depuis l'onglet **Actions**
+(*Re-run jobs*) ou lancez **release** à la main sur `main` (*Run workflow*) : le zip est ajouté
+à la release existante.
+
 ## Labels
 
 Thèmes : `kafka`, `s3`, `rancher`, `sonde`, `fichiers`, `bdd`, `mcp`, `interface`, `windows`,

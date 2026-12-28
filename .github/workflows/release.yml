@@ -31,12 +31,24 @@ jobs:
         env:
           LICENCE_OBFUSCATION: ${{ secrets.LICENCE_OBFUSCATION }}
       - uses: actions/checkout@v5
+      # Sur un tag, c'est le tag qui fait foi : si le code n'a pas été passé à cette version
+      # (release créée depuis l'interface de GitHub), le build prend la version du tag au lieu
+      # d'échouer, et le signale.
       - name: Version
         run: |
           VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME différent de la version de Cargo.toml (v$VERSION)."
-            exit 1
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            TAG="${GITHUB_REF_NAME#v}"
+            if ! [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME : format v<majeure>.<mineure>.<correctif> attendu (ex. v2.6.1)."
+              exit 1
+            fi
+            if [ "$TAG" != "$VERSION" ]; then
+              echo "::warning::Tag $GITHUB_REF_NAME, mais Cargo.toml est en $VERSION : le paquet est construit en $TAG. Passez la version du code à $TAG dans une PR (Cargo.toml, ui/package.json, docs/guide)."
+              sed -i "0,/^version = \"$VERSION\"/s//version = \"$TAG\"/" Cargo.toml
+              sed -i "0,/\"version\": \"$VERSION\"/s//\"version\": \"$TAG\"/" ui/package.json
+              VERSION=$TAG
+            fi
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
