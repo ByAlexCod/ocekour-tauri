@@ -158,6 +158,51 @@ impl ServiceHttp {
         })
     }
 
+    /// Téléchargement binaire (pièce jointe) : `url` absolue ou chemin du serveur, au plus
+    /// `max_bytes`. Le jeton n'est envoyé qu'au serveur du service : une URL (ou une
+    /// redirection) vers un autre hôte est refusée.
+    pub async fn download(&self, url: &str, max_bytes: u64) -> Result<Vec<u8>> {
+        use futures_util::StreamExt;
+        let label = &self.label;
+        let base = url::Url::parse(&self.base_url()).map_err(|_| ServiceError::new(format!("{label} : URL invalide ({}).", self.url)))?;
+        let mut current = url::Url::parse(&self.web(url)).map_err(|_| ServiceError::new(format!("{label} : lien de téléchargement invalide ({url}).")))?;
+        let client = net::http_client(&self.tls).map_err(|e| ServiceError::new(format!("{label} : {}", e.message)))?;
+        for _ in 0..4 {
+            if current.origin() != base.origin() {
+                return Err(ServiceError::new(format!("{label} : téléchargement refusé, {current} n'est pas sur le serveur {label} ({}).", base.origin().ascii_serialization())));
+            }
+            let mut req = client.get(current.clone()).timeout(Duration::from_secs(300)).header("Accept", "*/*").header("User-Agent", &self.user_agent);
+            for (k, v) in &self.auth { req = req.header(k, v); }
+            let res = req.send().await.map_err(|e| ServiceError::new(format!("{label} : {}", net::from_reqwest(&e, current.as_str()).message)))?;
+            let status = res.status().as_u16();
+            if (300..400).contains(&status) {
+                let Some(next) = res.headers().get("location").and_then(|l| l.to_str().ok()).and_then(|l| current.join(l).ok()) else {
+                    return Err(ServiceError { message: format!("{label} : redirection sans destination ({status})."), status: Some(status) });
+                };
+                current = next;
+                continue;
+            }
+            if !(200..300).contains(&status) {
+                let body = res.text().await.unwrap_or_default();
+                return Err(self.status_error(status, &body, "GET", current.path()));
+            }
+            if res.content_length().is_some_and(|n| n > max_bytes) {
+                return Err(ServiceError::new(format!("{label} : fichier trop volumineux (plus de {} Mo).", max_bytes / 1_000_000)));
+            }
+            let mut out = Vec::new();
+            let mut stream = res.bytes_stream();
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk.map_err(|e| ServiceError::new(format!("{label} : téléchargement interrompu ({e}).")))?;
+                if out.len() as u64 + chunk.len() as u64 > max_bytes {
+                    return Err(ServiceError::new(format!("{label} : fichier trop volumineux (plus de {} Mo).", max_bytes / 1_000_000)));
+                }
+                out.extend_from_slice(&chunk);
+            }
+            return Ok(out);
+        }
+        Err(ServiceError::new(format!("{label} : trop de redirections pour {url}.")))
+    }
+
     fn status_error(&self, status: u16, body: &str, method: &str, path: &str) -> ServiceError {
         let label = &self.label;
         let detail = message_of(body);

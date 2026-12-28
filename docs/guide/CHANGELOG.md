@@ -2,6 +2,16 @@
 
 [← Sommaire](README.md)
 
+## Prochaine version
+
+**Outils MCP**
+
+- `jira_piece_jointe_telecharger` : télécharge les pièces jointes d'un ticket Jira (toutes ou
+  celles nommées) dans un dossier local, sans écraser un fichier existant ; le jeton n'est
+  envoyé qu'au serveur Jira.
+- `gitlab_mr_modifier` : modifie une merge request (titre, description, branche cible,
+  libellés, assignés, relecteurs, brouillon, fermeture / réouverture, options de fusion).
+
 ## 2.5.0
 
 **Kafka : offsets par partition**

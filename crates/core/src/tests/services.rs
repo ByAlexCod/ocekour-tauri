@@ -155,3 +155,95 @@ async fn comptes_et_outils_des_services() {
     assert_eq!((rc.url.as_str(), rc.tls.insecure, rc.write), ("https://chat.intra", true, false));
     assert_eq!(config.services.get("jira").unwrap().url, format!("{}/jira", fake.url));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pieces_jointes_jira_et_modification_de_mr() {
+    let fake = start_fake_services().await;
+    let t = test_app("", true).await;
+    let app = &t.app;
+    let accounts = &app.accounts;
+    accounts.save("jira", &format!("{}/jira", fake.url), &tls()).unwrap();
+    accounts.set_token("jira", JIRA_TOKEN, None).await.unwrap();
+    accounts.save("gitlab", &format!("{}/gitlab", fake.url), &tls()).unwrap();
+    accounts.set_token("gitlab", GITLAB_TOKEN, None).await.unwrap();
+
+    // Jira : téléchargement = lecture (visible sans écriture autorisée).
+    assert!(names(app).await.contains(&"jira_piece_jointe_telecharger".to_string()));
+    let dir = t.path("pieces");
+    let relative = call(app, "jira_piece_jointe_telecharger", json!({ "ticket": "PAY-2", "dossier": "pieces" })).await;
+    assert!(relative.error && relative.text.contains("chemin absolu"), "{}", relative.text);
+
+    // Par nom puis par id : contenu exact, nom « ../journal.log » ramené au dossier, redirection suivie.
+    let got = call(app, "jira_piece_jointe_telecharger", json!({ "ticket": format!("{}/jira/browse/PAY-2", fake.url), "dossier": dir.to_string_lossy(), "noms": ["rapport.pdf", "11"] })).await;
+    assert!(!got.error, "{}", got.text);
+    assert_match(&got.value, &json!({ "ticket": "PAY-2", "fichiers": [{ "nom": "rapport.pdf", "taille": FAKE_ATTACHMENT.len() }, { "nom": "../journal.log", "taille": 16 }] }));
+    assert_eq!(std::fs::read(dir.join("rapport.pdf")).unwrap(), FAKE_ATTACHMENT);
+    assert_eq!(std::fs::read_to_string(dir.join("journal.log")).unwrap(), "ligne 1\nligne 2\n");
+    assert!(!t.path("journal.log").exists(), "jamais en dehors du dossier choisi");
+    let auth = fake.requests.lock().iter().find(|r| r.path == "/jira/secure/attachment/10/rapport.pdf").map(|r| r.headers.get("authorization").cloned());
+    assert_eq!(auth, Some(Some(format!("Bearer {JIRA_TOKEN}"))));
+
+    // Même nom : pas d'écrasement.
+    let again = call(app, "jira_piece_jointe_telecharger", json!({ "ticket": "PAY-2", "dossier": dir.to_string_lossy(), "noms": ["rapport.pdf"] })).await;
+    assert_eq!(again.value["fichiers"][0]["chemin"], json!(dir.join("rapport (2).pdf").to_string_lossy()));
+
+    // Lien vers un autre serveur : refusé (le jeton n'y est jamais envoyé) ; nom inconnu : liste.
+    let elsewhere = call(app, "jira_piece_jointe_telecharger", json!({ "ticket": "PAY-2", "dossier": dir.to_string_lossy(), "noms": ["12"] })).await;
+    assert!(elsewhere.error && elsewhere.text.contains("n'est pas sur le serveur Jira"), "{}", elsewhere.text);
+    let unknown = call(app, "jira_piece_jointe_telecharger", json!({ "ticket": "PAY-2", "dossier": dir.to_string_lossy(), "noms": ["absent.doc"] })).await;
+    assert!(unknown.error && unknown.text.contains("rapport.pdf (id 10)"), "{}", unknown.text);
+
+    // GitLab : modification = écriture, cachée tant qu'elle n'est pas autorisée.
+    assert!(!names(app).await.contains(&"gitlab_mr_modifier".to_string()));
+    accounts.set_flags("gitlab", None, Some(true)).unwrap();
+    assert!(names(app).await.contains(&"gitlab_mr_modifier".to_string()));
+    let nothing = call(app, "gitlab_mr_modifier", json!({ "projet": "grp/app", "mr": 12 })).await;
+    assert!(nothing.error && nothing.text.contains("Rien à modifier"), "{}", nothing.text);
+
+    fake.clear();
+    let done = call(app, "gitlab_mr_modifier", json!({
+        "projet": format!("{}/gitlab/grp/app/-/merge_requests/12", fake.url),
+        "titre": "Paiement en un clic", "brouillon": true, "description": "Corrige le **double** débit.",
+        "cible": "release", "ajouterLibelles": "bug", "relecteurs": ["@bob", "carla"], "assignes": [], "squash": true,
+    })).await;
+    assert!(!done.error, "{}", done.text);
+    let put = fake.requests.lock().iter().find(|r| r.method == "PUT").cloned().unwrap();
+    assert_eq!(put.path, "/gitlab/api/v4/projects/grp%2Fapp/merge_requests/12");
+    assert_match(&put.body, &json!({
+        "title": "Draft: Paiement en un clic", "target_branch": "release", "add_labels": "bug",
+        "reviewer_ids": [7, 8], "assignee_ids": [0], "squash": true,
+    }));
+    assert!(put.body["description"].as_str().unwrap().starts_with("Corrige le **double** débit."), "{}", put.body);
+    assert!(put.body["description"].as_str().unwrap().contains("via Ocekour"), "description signée");
+    assert_match(&done.value, &json!({ "titre": "Draft: Paiement en un clic", "cible": "release", "relecteurs": ["bob", "carla"] }));
+    let journal = app.journal.list(&Query::default()).0;
+    assert_eq!(journal[0].tool, "gitlab_mr_modifier");
+
+    // Brouillon retiré sans changer le titre ; fermeture ; utilisateur inconnu.
+    fake.clear();
+    call(app, "gitlab_mr_modifier", json!({ "projet": "grp/app", "mr": 12, "brouillon": false, "etat": "fermer" })).await;
+    let put = fake.requests.lock().iter().find(|r| r.method == "PUT").cloned().unwrap();
+    assert_eq!(put.body, json!({ "title": "Paiement", "state_event": "close" }));
+    let bad = call(app, "gitlab_mr_modifier", json!({ "projet": "grp/app", "mr": 12, "relecteurs": ["inconnu"] })).await;
+    assert!(bad.error && bad.text.contains("@inconnu"), "{}", bad.text);
+}
+
+#[test]
+fn brouillon_et_noms_de_fichier() {
+    use crate::services::gitlab::set_draft;
+    use crate::services::jira::{free_path, safe_file_name};
+    assert_eq!(set_draft("Paiement", true), "Draft: Paiement");
+    assert_eq!(set_draft("Draft: Paiement", true), "Draft: Paiement");
+    assert_eq!(set_draft("[Draft] WIP: Paiement", false), "Paiement");
+    assert_eq!(set_draft("draft - Paiement", false), "Paiement");
+    assert_eq!(set_draft("Drafting rules", false), "Drafting rules");
+    assert_eq!(safe_file_name("../../etc/passwd"), "passwd");
+    assert_eq!(safe_file_name(r"C:\Windows\a:b?.txt"), "a_b_.txt");
+    assert_eq!(safe_file_name("CON.txt"), "_CON.txt");
+    assert_eq!(safe_file_name(".."), "piece-jointe");
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(free_path(dir.path(), "a.txt"), dir.path().join("a.txt"));
+    std::fs::write(dir.path().join("a.txt"), "x").unwrap();
+    std::fs::write(dir.path().join("a (2).txt"), "x").unwrap();
+    assert_eq!(free_path(dir.path(), "a.txt"), dir.path().join("a (3).txt"));
+}
