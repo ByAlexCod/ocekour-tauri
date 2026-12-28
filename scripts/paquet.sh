@@ -32,8 +32,12 @@ cp docs/guide/sonde.md "$STAGE/linux/"
 cp docs/guide/*.md "$STAGE/docs/"
 cp LICENSE NOTICE "$STAGE/"
 sed -e "s/@VERSION@/$VERSION/" -e "s/@KIND@/$KIND/" packaging/LISEZMOI.txt > "$STAGE/LISEZMOI.txt"
-# Notes de release : section de la version dans le CHANGELOG.
+# Notes de release : section de la version dans le CHANGELOG (à défaut, la première section).
 awk -v v="## $VERSION" '$0==v{on=1;next} /^## /{on=0} on' docs/guide/CHANGELOG.md \
   | sed -E 's/\[([^]]*)\]\([^)]*\.md\)/\1/g' > "$OUT/notes.md"
+if ! grep -q '[^[:space:]]' "$OUT/notes.md"; then
+  awk '/^## /{n++; if(n==1) next} n==1' docs/guide/CHANGELOG.md \
+    | sed -E 's/\[([^]]*)\]\([^)]*\.md\)/\1/g' > "$OUT/notes.md"
+fi
 (cd "$OUT" && zip -qr "$ZIP" Ocekour)
 echo "$OUT/$ZIP"

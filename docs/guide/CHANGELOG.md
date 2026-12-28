@@ -2,7 +2,9 @@
 
 [← Sommaire](README.md)
 
-## 2.6.0
+## 2.6.1
+
+*La 2.6.0 n'a pas été publiée : son paquet n'avait pas été construit (version du code restée en 2.5.0). La 2.6.1 la remplace.*
 
 **Filtres : panneau à droite, filtres activés indépendamment**
 
