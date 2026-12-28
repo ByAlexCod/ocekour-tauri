@@ -396,11 +396,13 @@ export interface LogDownloadSource {
 export interface LogDownloadRequest {
   /** Nom de fichier proposé (sans extension ni date). */
   defaultName: string;
-  /** Appliquer les filtres courants (recherche + niveaux + sources masquées) ; sinon tout. */
+  /** Appliquer les filtres courants (recherche + niveaux + filtres par champ + sources masquées) ; sinon tout. */
   filtered: boolean;
   search?: { text: string; regex: boolean; caseSensitive: boolean };
   /** Niveaux gardés (vide/absent = tous). */
   levels?: string[];
+  /** Filtres par champ actifs : une ligne doit passer chacun d'eux. */
+  filters?: { rules: StoredFilterRule[]; join?: 'any' | 'all' }[];
   sources: LogDownloadSource[];
 }
 

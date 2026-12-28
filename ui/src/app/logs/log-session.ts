@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/api';
 import { type StreamTarget, streamOptions, streamPath } from './target';
 import type { SearchOptions } from './filter';
+import { FilterDraftState } from './filter-draft.svelte';
 import { LogBuffer } from './log-buffer';
 import type { LogFilterRule, RulesJoin } from './log-filters';
 import { type RowFilter, LogRows } from './log-rows';
@@ -46,10 +47,14 @@ export class LogSession {
   readonly levels = signal<ReadonlySet<Level>>(new Set([...LEVELS, 'unknown']));
   /** « filtrer » masque les lignes qui ne correspondent pas ; « surligner » les garde. */
   readonly searchMode = signal<'filter' | 'highlight'>('filter');
-  /** Règles de filtre (masquer / garder seul) par champ. */
+  /** Règles propres à l'onglet (filtre sans nom). */
   readonly rules = signal<LogFilterRule[]>([]);
   /** Combinaison des règles : OU (au moins une) ou ET (toutes). */
   readonly rulesJoin = signal<RulesJoin>('any');
+  /** Filtres enregistrés activés dans cet onglet, par nom. */
+  readonly activeFilters = signal<string[]>([]);
+  /** Filtre ouvert dans l'éditeur, appliqué en direct. */
+  readonly filterDraft = new FilterDraftState();
   // État d'affichage, conservé quand on passe d'un onglet à l'autre.
   /** Affichage figé : les lignes continuent d'arriver dans le tampon. */
   readonly paused = signal(false);

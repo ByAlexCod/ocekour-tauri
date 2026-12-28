@@ -3,6 +3,7 @@
 
 use crate::app::App;
 use crate::config::Connection;
+use crate::logs::filters::{LogFilter, compile_filters, filters_accept};
 use crate::logs::parser::Level;
 use crate::logs::{LogEntry, LogLine, Matcher, SearchOptions, filter_entries, resolve_profile};
 use crate::streams::{StreamEvent, StreamOptions, StreamState};
@@ -20,6 +21,8 @@ pub struct ReadRequest {
     pub follow_seconds: u64,
     pub search: Option<SearchOptions>,
     pub levels: Option<Vec<Level>>,
+    /// Filtres par champ : une ligne doit passer chacun d'eux.
+    pub filters: Vec<LogFilter>,
     pub max_lines: usize,
     /// Historique : attendre la fin tant que des lignes arrivent (téléchargement complet), au
     /// lieu de s'arrêter après `HISTORY_LIMIT` (réponse rapide aux agents).
@@ -46,6 +49,8 @@ pub const HISTORY_LIMIT: Duration = Duration::from_secs(120);
 
 /// Ouvre un flux, collecte ses lignes jusqu'à la fin de l'historique (ou du suivi).
 pub async fn read_logs(app: &App, request: ReadRequest) -> anyhow::Result<ReadResult> {
+    // Avant la lecture : un filtre invalide est signalé tout de suite.
+    let filters = compile_filters(&request.filters)?;
     let local = request.connection_id == crate::files::LOCAL;
     let connection = if local { None } else { Some(app.connections.get(&request.connection_id)?) };
     let lines: Arc<Mutex<Vec<LogLine>>> = Arc::default();
@@ -99,6 +104,7 @@ pub async fn read_logs(app: &App, request: ReadRequest) -> anyhow::Result<ReadRe
     };
     let levels = request.levels.as_deref().filter(|l| !l.is_empty());
     let mut matching = filter_entries(entries, levels, matcher.as_ref());
+    matching.retain(|e| filters_accept(e, &filters));
     let truncated = matching.len() > request.max_lines;
     if truncated { matching.drain(..matching.len() - request.max_lines); }
     let (status, message) = last.lock().clone();

@@ -127,6 +127,7 @@ export class TabsService {
       searchMode: tab.searchMode(),
       rules: tab.rules(),
       ...(tab.rulesJoin() === 'all' ? { rulesJoin: 'all' as const } : {}),
+      activeFilters: tab.activeFilters(),
     };
     if (tab instanceof AssemblySession) {
       base.hiddenSources = [...tab.hiddenSources()];
@@ -172,6 +173,21 @@ export class TabsService {
     const rest = tabs.filter((t) => t !== tab);
     this.tabs.set(rest);
     if (this.active() === tab) this.active.set(rest[Math.min(index, rest.length - 1)]);
+  }
+
+  /** Filtre enregistré renommé (`to`) ou supprimé : suivi dans tous les onglets. */
+  replaceFilter(name: string, to?: string) {
+    for (const tab of this.tabs()) {
+      if (tab instanceof ExplorerSession) continue;
+      // Ouvert dans l'éditeur d'un autre onglet : supprimé, il y devient un nouveau filtre.
+      const draft = tab.filterDraft.current;
+      if (draft?.original === name) {
+        if (to && draft.name === name) draft.name = to;
+        draft.original = to ?? null;
+      }
+      if (!tab.activeFilters().includes(name)) continue;
+      tab.activeFilters.update((names) => names.flatMap((n) => (n !== name ? [n] : to ? [to] : [])));
+    }
   }
 
   /** Ctrl+Tab / Ctrl+Maj+Tab. */
@@ -221,6 +237,7 @@ export class TabsService {
       if (state.searchMode) tab.searchMode.set(state.searchMode);
       if (state.rules) tab.rules.set(state.rules);
       if (state.rulesJoin) tab.rulesJoin.set(state.rulesJoin);
+      if (state.activeFilters) tab.activeFilters.set(state.activeFilters);
       if (tab instanceof AssemblySession) {
         if (state.hiddenSources) tab.hiddenSources.set(new Set(state.hiddenSources));
         if (state.reorderMs !== undefined) tab.reorderMs.set(state.reorderMs);

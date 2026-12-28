@@ -2,80 +2,92 @@
 
 [← Sommaire](README.md)
 
-Depuis la 1.0.0, chaque onglet de logs a un encart **Filtres** : des **règles** cumulables qui
-**masquent** (ou gardent seules) des lignes selon la valeur d'un **champ**. Utile, par exemple,
-pour cacher tous les logs d'un certain `path`.
+Chaque onglet de logs a un panneau **Filtres**, à droite des lignes. Un filtre est un jeu de
+**règles** qui **masquent** (ou gardent seules) des lignes selon la valeur d'un **champ**. Utile,
+par exemple, pour cacher tous les logs d'un certain `path`.
 
-## Ouvrir et replier l'encart
+## Ouvrir et replier le panneau
 
-Bouton **Filtres** dans la barre de l'onglet (une pastille indique le nombre de règles actives).
-Il **déplie / replie** la liste des règles sous la barre (chevron ▸ / ▾) ; **▴ Replier**, en tête
-de l'encart, le replie aussi. Les règles restent appliquées une fois l'encart replié.
+- **Replié**, c'est une fine bande à droite : le nombre et le nom des filtres actifs. Cliquer la
+  bande ouvre le panneau.
+- **Ouvert**, il liste les filtres. **Replier »** le referme ; les filtres cochés restent appliqués.
+- **Largeur** : glisser le bord gauche du panneau ; double-clic pour revenir à la largeur par défaut.
+- Ouvert ou replié, et largeur : mémorisé pour les autres onglets et le lancement suivant.
 
-- **Replié**, l'encart tient sur **une seule ligne** qui résume les règles (« Garder level = error »,
-  « Masquer path contient /health »…) : les logs gardent toute la place. Cliquer une règle de ce
-  résumé l'**active / la désactive** (barrée quand elle est désactivée) ; **▸ Filtres** redéplie.
-- **Déplié**, l'encart est limité au tiers de la hauteur et défile si les règles sont nombreuses.
-- Ouvert ou replié : mémorisé pour les autres onglets et le lancement suivant. Charger un filtre
-  enregistré ne le déplie plus.
-
-## Filtres enregistrés (réutilisables entre pods) — depuis la 1.1.0
-
-En tête de l'encart, la ligne **Filtre enregistré** permet de **nommer**, **enregistrer** et
-**réutiliser** un jeu de règles dans **tous les onglets** (tous les pods, flux et assemblages) :
+## Activer des filtres
 
 | Élément | Rôle |
 | ------- | ---- |
-| Sélecteur | Choisir un filtre enregistré : ses règles (et sa combinaison ET / OU) **remplacent** celles de l'onglet (copie) |
-| **+ Combiner avec…** | **Ajoute** les règles d'un filtre enregistré à celles déjà là : plusieurs filtres enregistrés combinés dans un onglet |
-| Supprimer | Efface le filtre enregistré sélectionné |
-| Nom + **Enregistrer** | Enregistre les **règles actuelles** de l'onglet et leur combinaison (ET / OU) sous ce nom (un nom déjà pris est **remplacé**) |
+| Case d'un filtre | Active / désactive ce filtre dans l'onglet |
+| **Modifier** | Ouvre le filtre pour changer son nom et ses règles, ou le supprimer |
+| **Tout décocher** | Désactive tous les filtres |
+| **+ Nouveau filtre** | Crée un filtre |
 
-Les filtres enregistrés sont stockés dans **`config.yaml`** (clé `filterPresets`), donc conservés
-entre deux lancements et éditables à la main. **Charger** fait une **copie** : modifier ensuite les
-règles de l'onglet ne change pas le filtre enregistré tant qu'on ne le ré-enregistre pas.
+- **Plusieurs filtres cochés** : une ligne doit passer **chacun** d'eux. Les règles d'un filtre ne se
+  mélangent pas à celles d'un autre. Ex. « API paiement » + « Erreurs » → seulement les erreurs de
+  l'API paiement.
+- **Aucun filtre coché** : toutes les lignes s'affichent.
+- **Tout est masqué** : la liste l'indique et propose de décocher les filtres, d'effacer la recherche
+  ou de réafficher les niveaux.
+
+## Créer et modifier un filtre
+
+- **Avec un nom**, le filtre est enregistré dans **`config.yaml`** (clé `filterPresets`, éditable à la
+  main) et proposé dans **tous les onglets**. Le modifier, le renommer ou le supprimer vaut pour tous
+  les onglets où il est coché.
+- **Sans nom**, il reste dans cet onglet (« Sans nom »). **Modifier** permet de lui donner un nom plus
+  tard. Un onglet a au plus un filtre sans nom.
+
+- **Aperçu en direct** : pendant la saisie, les lignes de l'onglet suivent le filtre modifié, même s'il
+  n'est pas coché. **Annuler** revient à l'état précédent ; **Enregistrer** le coche dans cet onglet.
+- La saisie est gardée si vous changez d'onglet ou repliez le panneau (« Modification en cours »),
+  pas à la fermeture d'Ocekour.
+
+## Partir d'un log
+
+Dans le [détail d'une ligne](lecture-des-logs.md), survolez un champ : **Masquer** cache les lignes qui
+ont cette valeur, **Garder** n'affiche qu'elles. La règle s'ajoute au filtre ouvert dans l'éditeur, sinon
+au filtre sans nom de l'onglet ; le résultat est visible aussitôt, il reste à **Appliquer** ou à donner
+un nom pour l'enregistrer. Garder deux champs différents (niveau, puis chemin) exige les deux valeurs.
 
 ## Une règle
 
 | Élément           | Rôle                                                                                   |
 | ----------------- | -------------------------------------------------------------------------------------- |
-| Case active       | Active / désactive la règle sans la supprimer                                          |
-| Masquer / Garder seul | **Masquer** = liste noire (on cache les correspondances) · **Garder seul** = liste blanche (on ne garde qu'elles) |
+| Masquer / Garder seulement | **Masquer** = on cache les correspondances · **Garder seulement** = on ne garde qu'elles |
 | Champ             | `path`, `http.path`, `logger`… (chemin de champ JSON, point = profondeur), ou `@message` (le message analysé), ou `@line` (la ligne brute entière) |
 | contient / exact / regex | Comment comparer la valeur du champ                                             |
 | Valeur            | Texte ou expression régulière (une regex invalide est signalée en rouge)               |
 | Aa                | Respecter la casse                                                                     |
 | ✕                 | Supprimer la règle                                                                     |
 
-**+ Ajouter une règle** en crée une (par défaut : masquer, champ `path`, « contient »).
-**Tout effacer** les enlève toutes.
+## Comment les règles d'un filtre se combinent (OU / ET)
 
-## Comment les règles se combinent (OU / ET)
-
-En tête de l'encart, **Combiner : OU | ET** choisit comment les règles d'une même action se
-combinent (mémorisé par onglet et dans les filtres enregistrés) :
+Dès deux règles, **OU | ET** choisit comment les règles d'une même action se combinent, **dans ce
+filtre** :
 
 | | **OU** (par défaut) | **ET** |
 | --- | --- | --- |
-| Garder seul | la ligne est gardée si elle correspond à **l'une** des règles | gardée seulement si elle correspond à **toutes** |
+| Garder seulement | la ligne est gardée si elle correspond à **l'une** des règles | gardée seulement si elle correspond à **toutes** |
 | Masquer | la ligne est masquée dès qu'**une** règle correspond | masquée seulement si **toutes** correspondent |
 
-Une ligne est affichée si, après les niveaux et la recherche, elle passe les règles **Garder
-seul** (s'il y en a), puis n'est pas masquée par les règles **Masquer** : la liste noire l'emporte.
-Un champ **absent** d'une ligne ne correspond pas (une règle *Masquer* ne la cache donc pas).
+Dans un filtre, une ligne doit passer les règles **Garder seulement** (s'il y en a), puis ne pas être
+masquée par les règles **Masquer**, qui l'emportent. Un champ **absent** d'une ligne ne correspond pas
+(une règle *Masquer* ne la cache donc pas).
 
 Exemples :
 
-- *Garder seul* `level` = `error` **ET** *Garder seul* `path` contient `/api` → seulement les erreurs
-  des appels `/api` (en OU : toutes les erreurs, plus tous les appels `/api`).
+- *Garder seulement* `level` = `error` **ET** *Garder seulement* `path` contient `/api` → seulement les
+  erreurs des appels `/api` (en OU : toutes les erreurs, plus tous les appels `/api`).
 - *Masquer* `path` = `/health` **ET** *Masquer* `level` = `info` → cache les sondes de santé
   réussies, mais garde une erreur sur `/health`.
 
 ## Bon à savoir
 
-- Les règles sont **mémorisées par onglet** et rouvertes au démarrage, comme la recherche et les
-  niveaux. Elles s'appliquent aussi aux **assemblages**.
-- Elles agissent **à l'affichage** : les lignes masquées restent en mémoire (décocher la règle les
-  réaffiche aussitôt) et ne sont pas incluses dans **Exporter…**. Le **Télécharger…** filtré les
-  applique aussi.
+- Les filtres cochés sont **mémorisés par onglet** et rouverts au démarrage, comme la recherche et les
+  niveaux. Ils s'appliquent aussi aux **assemblages**.
+- Ils agissent **à l'affichage** : les lignes masquées restent en mémoire (décocher le filtre les
+  réaffiche aussitôt) et ne sont pas incluses dans **Exporter…**. **Télécharger… → Historique
+  filtré** les applique à l'historique complet.
 - Les événements d'Ocekour (« Conteneur redémarré ») ne sont jamais masqués.
+- Les règles posées dans un onglet avant la 2.6.0 y sont gardées, comme filtre « Sans nom ».

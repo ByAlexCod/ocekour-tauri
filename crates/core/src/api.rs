@@ -6,6 +6,7 @@ use crate::analytics::{AnalyticsEvent, track, track_page};
 use crate::app::App;
 use crate::config::{SERVICE_IDS, Tls};
 use crate::error::{Outcome, SourceError};
+use crate::logs::filters::LogFilter;
 use crate::logs::parser::Level;
 use crate::logs::{ExportFormat, LogEntry, SearchOptions, export_content, export_file_name};
 use crate::mcp::logs::{ReadRequest, read_logs};
@@ -399,6 +400,13 @@ async fn download_logs(app: &Arc<App>, request: &Value) -> R {
     let default_name = request["defaultName"].as_str().filter(|n| !n.is_empty() && n.chars().count() <= 300).ok_or("Nom attendu")?;
     let filtered = request["filtered"].as_bool().ok_or("filtered attendu")?;
     let sources = request["sources"].as_array().filter(|s| !s.is_empty() && s.len() <= 10).ok_or("Sources invalides")?;
+    let filters: Vec<LogFilter> = if filtered && !request["filters"].is_null() {
+        serde_json::from_value(request["filters"].clone()).map_err(|_| "Filtres invalides".to_string())?
+    } else {
+        vec![]
+    };
+    // Avant de demander où enregistrer.
+    crate::logs::filters::compile_filters(&filters).map_err(e)?;
     let name = export_file_name(default_name, chrono::Local::now());
     let Some(file) = app.ui.save_dialog("Télécharger l’historique complet", app.ui.downloads_dir().join(format!("{name}.ndjson")), export_filters()).await else { return Ok(Value::Null) };
     let format = ExportFormat::for_file(&file.to_string_lossy());
@@ -426,6 +434,7 @@ async fn download_logs(app: &Arc<App>, request: &Value) -> R {
             follow_seconds: 0,
             search: search.clone(),
             levels: levels.clone(),
+            filters: filters.clone(),
             max_lines: DOWNLOAD_CAP,
             until_end: true,
         };
