@@ -307,6 +307,22 @@ async fn default_branch(http: &ServiceHttp, api: &str) -> anyhow::Result<String>
 
 fn opt(a: &Value, k: &str) -> Value { a.get(k).cloned().unwrap_or(Value::Null) }
 
+/// Titre de MR marqué brouillon (`Draft: …`) ou non : les préfixes reconnus par GitLab sont retirés.
+pub fn set_draft(title: &str, draft: bool) -> String {
+    static PREFIX: once_cell::sync::Lazy<regex::Regex> =
+        once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?i)^\s*(\[draft\]|\(draft\)|draft\s*[:-]|wip\s*:|\[wip\])\s*").unwrap());
+    let mut bare = title.to_string();
+    while let Some(m) = PREFIX.find(&bare) { bare = bare[m.end()..].to_string(); }
+    if draft { format!("Draft: {bare}") } else { bare }
+}
+
+/// Id d'un utilisateur GitLab à partir de son nom (`@bob` ou `bob`).
+async fn user_id(http: &ServiceHttp, name: &str) -> anyhow::Result<i64> {
+    let name = name.trim().trim_start_matches('@');
+    let users = http.get("api/v4/users", vec![("username", json!(name))]).await?;
+    arr(&users).first().and_then(|u| u["id"].as_i64()).ok_or_else(|| anyhow::anyhow!("Utilisateur GitLab inconnu : @{name}."))
+}
+
 fn note_url(base: &Value, n: &Value) -> String { format!("{}#note_{}", s(base), s(&n["id"])) }
 
 pub fn tools() -> Vec<Tool> {
@@ -694,6 +710,69 @@ pub fn tools() -> Vec<Tool> {
                 "labels" => opt(&a, "libelles"), "remove_source_branch" => opt(&a, "supprimerSource"),
             }).await?;
             Ok(WriteResult { value: mr(&m), url: m["web_url"].as_str().map(str::to_string) })
+        }));
+
+    t.push(write(G, "gitlab_mr_modifier", "Modifier une merge request",
+        &format!("Modifie une MR : titre, description (remplacée), branche cible, libellés, assignés, relecteurs, brouillon, fermeture / réouverture, options de fusion. Seuls les paramètres donnés changent. {MARKDOWN}"),
+        vec![
+            ("projet", project_s()),
+            ("mr", z::int().min(1).optional()),
+            ("titre", z::string().min(1).optional()),
+            ("description", z::string().optional().describe("Remplace la description")),
+            ("cible", z::string().min(1).optional().describe("Nouvelle branche cible")),
+            ("libelles", z::string().optional().describe("Remplace les libellés (séparés par des virgules ; « » pour tout retirer)")),
+            ("ajouterLibelles", z::string().optional().describe("Libellés ajoutés (virgules)")),
+            ("retirerLibelles", z::string().optional().describe("Libellés retirés (virgules)")),
+            ("assignes", z::array(z::string()).optional().describe("Noms d’utilisateur (@ facultatif) ; [] pour retirer tous les assignés")),
+            ("relecteurs", z::array(z::string()).optional().describe("Noms d’utilisateur (@ facultatif) ; [] pour retirer tous les relecteurs")),
+            ("brouillon", z::boolean().optional().describe("true : marque en brouillon (Draft) ; false : prête à être revue")),
+            ("etat", z::enumeration(&["fermer", "rouvrir"]).optional()),
+            ("supprimerSource", z::boolean().optional().describe("Supprimer la branche source après fusion")),
+            ("squash", z::boolean().optional().describe("Fusionner en un seul commit")),
+        ],
+        move |a| Ok(mr_target(a)),
+        false,
+        |a, http| async move {
+            let (r, api) = reference(&http, &a.string("projet"))?;
+            let iid = mr_of(&r, a.int("mr"))?;
+            let path = format!("{api}/merge_requests/{iid}");
+            let mut body = serde_json::Map::new();
+            let mut changed: Vec<&str> = vec![];
+            let mut title = a.str("titre");
+            if let Some(draft) = a.bool("brouillon") {
+                let current = match &title { Some(t) => t.clone(), None => s(&http.get(&path, vec![]).await?["title"]) };
+                title = Some(set_draft(&current, draft));
+                changed.push("brouillon");
+            }
+            if let Some(t) = title {
+                body.insert("title".into(), json!(t));
+                if a.str("titre").is_some() { changed.push("titre"); }
+            }
+            if a.get("description").is_some_and(|d| !d.is_null()) {
+                body.insert("description".into(), json!(sign(&a.string("description"), SignatureFormat::Markdown)));
+                changed.push("description");
+            }
+            for (arg, field, label) in [("cible", "target_branch", "cible"), ("libelles", "labels", "libelles"), ("ajouterLibelles", "add_labels", "ajouterLibelles"), ("retirerLibelles", "remove_labels", "retirerLibelles"), ("supprimerSource", "remove_source_branch", "supprimerSource"), ("squash", "squash", "squash")] {
+                let v = opt(&a, arg);
+                if !v.is_null() { body.insert(field.into(), v); changed.push(label); }
+            }
+            for (arg, field) in [("assignes", "assignee_ids"), ("relecteurs", "reviewer_ids")] {
+                let Some(names) = a[arg].as_array() else { continue };
+                let mut ids = vec![];
+                for n in names.iter().filter_map(|n| n.as_str()) { ids.push(user_id(&http, n).await?); }
+                // Liste vide : GitLab attend [0] pour tout retirer.
+                body.insert(field.into(), if ids.is_empty() { json!([0]) } else { json!(ids) });
+                changed.push(arg);
+            }
+            if let Some(e) = a.str("etat") {
+                body.insert("state_event".into(), json!(if e == "fermer" { "close" } else { "reopen" }));
+                changed.push("etat");
+            }
+            if body.is_empty() { anyhow::bail!("Rien à modifier : donnez au moins un paramètre (titre, description, cible, libellés, assignés, relecteurs, brouillon, état…)."); }
+            let m = http.put(&path, Some(Value::Object(body)), vec![]).await?;
+            let mut value = mr(&m);
+            value["modifie"] = json!(changed);
+            Ok(WriteResult { value, url: m["web_url"].as_str().map(str::to_string) })
         }));
 
     t.push(write(G, "gitlab_issue_creer", "Créer une issue", &format!("Crée une issue dans le projet. {MARKDOWN}"),

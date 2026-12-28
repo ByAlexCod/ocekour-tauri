@@ -41,7 +41,10 @@ type Reply = Option<Resp>;
 
 fn json_reply(v: Value) -> Reply { Some(Resp::Json(200, v)) }
 
-fn gitlab(method: &str, path: &str, body: &Value, base: &str) -> Reply {
+/// Contenu de la pièce jointe `rapport.pdf` du ticket PAY-1.
+pub const FAKE_ATTACHMENT: &[u8] = b"%PDF-1.4 rapport de test \x00\x01\x02";
+
+fn gitlab(method: &str, path: &str, body: &Value, base: &str, query: &HashMap<String, String>) -> Reply {
     let project = json!({ "id": 42, "path_with_namespace": "grp/app", "name": "app", "default_branch": "main", "web_url": format!("{base}/gitlab/grp/app") });
     let p = "/api/v4/projects/grp%2Fapp";
     let mr = json!({
@@ -66,6 +69,23 @@ fn gitlab(method: &str, path: &str, body: &Value, base: &str) -> Reply {
         ("POST", x) if x == format!("{p}/merge_requests/12/discussions") => {
             Some(Resp::Json(201, json!({ "id": "d1", "notes": [{ "id": 101, "body": body["body"], "position": body["position"] }] })))
         }
+        ("PUT", x) if x == format!("{p}/merge_requests/12") => {
+            // Réponse : la MR avec les champs modifiés (comme GitLab).
+            let mut m = mr.clone();
+            for (from, to) in [("title", "title"), ("target_branch", "target_branch"), ("description", "description")] {
+                if !body[from].is_null() { m[to] = body[from].clone(); }
+            }
+            if body["state_event"] == json!("close") { m["state"] = json!("closed"); }
+            if let Some(ids) = body["reviewer_ids"].as_array() {
+                m["reviewers"] = json!(ids.iter().filter(|i| **i != json!(0)).map(|i| json!({ "id": i, "username": if *i == json!(7) { "bob" } else { "carla" } })).collect::<Vec<_>>());
+            }
+            json_reply(m)
+        }
+        ("GET", "/api/v4/users") => match query.get("username").map(String::as_str) {
+            Some("bob") => json_reply(json!([{ "id": 7, "username": "bob" }])),
+            Some("carla") => json_reply(json!([{ "id": 8, "username": "carla" }])),
+            _ => json_reply(json!([])),
+        },
         ("GET", x) if x == format!("{p}/jobs/5/trace") => {
             Some(Resp::Text(200, "section_start:1:build\r\u{1b}[0K\u{1b}[32;1mOK\u{1b}[0;m\nligne 2\nERREUR finale\n".into()))
         }
@@ -73,8 +93,19 @@ fn gitlab(method: &str, path: &str, body: &Value, base: &str) -> Reply {
     }
 }
 
-fn jira(method: &str, path: &str, body: &Value) -> Reply {
+fn jira(method: &str, path: &str, body: &Value, base: &str) -> Reply {
     match (method, path) {
+        ("GET", "/secure/attachment/10/rapport.pdf") => Some(Resp::Bytes(200, FAKE_ATTACHMENT.to_vec(), vec![("content-type".into(), "application/pdf".into())])),
+        ("GET", "/secure/attachment/11/journal.log") => Some(Resp::Empty(302, vec![("location".into(), format!("{base}/jira/secure/attachment/11/journal.log.v2"))])),
+        ("GET", "/secure/attachment/11/journal.log.v2") => Some(Resp::Bytes(200, b"ligne 1\nligne 2\n".to_vec(), vec![])),
+        ("GET", "/rest/api/2/issue/PAY-2") => json_reply(json!({
+            "key": "PAY-2",
+            "fields": { "attachment": [
+                { "id": "10", "filename": "rapport.pdf", "size": FAKE_ATTACHMENT.len(), "mimeType": "application/pdf", "content": format!("{base}/jira/secure/attachment/10/rapport.pdf") },
+                { "id": "11", "filename": "../journal.log", "size": 16, "mimeType": "text/plain", "content": format!("{base}/jira/secure/attachment/11/journal.log") },
+                { "id": "12", "filename": "ailleurs.txt", "size": 3, "mimeType": "text/plain", "content": "https://autre-serveur.example/fichier.txt" },
+            ] },
+        })),
         ("GET", "/rest/api/2/myself") => json_reply(json!({ "displayName": "Alex Martin", "name": "amartin" })),
         ("POST", "/rest/api/2/search") => json_reply(json!({
             "total": 1, "startAt": 0,
@@ -169,9 +200,9 @@ pub async fn start_fake_services() -> FakeServices {
                         if auth != format!("Bearer {expected}") {
                             Some(Resp::Json(401, json!({ "message": "401 Unauthorized" })))
                         } else if service == "gitlab" {
-                            gitlab(&method, &path, &body, &base)
+                            gitlab(&method, &path, &body, &base, &r.query)
                         } else {
-                            jira(&method, &path, &body)
+                            jira(&method, &path, &body, &base)
                         }
                     }
                     "confluence" => confluence(&method, &path, &body, auth == format!("Bearer {CONFLUENCE_TOKEN}"), &version),

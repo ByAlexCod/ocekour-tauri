@@ -74,6 +74,27 @@ fn summary(http: &ServiceHttp, i: &Value) -> Value {
 
 async fn me(http: &ServiceHttp) -> anyhow::Result<String> { Ok(s(&http.get("rest/api/2/myself", vec![]).await?["name"])) }
 
+/// Taille maximale d'une pièce jointe téléchargée.
+const ATTACHMENT_MAX_BYTES: u64 = 200_000_000;
+
+/// Nom de fichier sûr sous Windows et Linux : sans dossier ni caractère interdit.
+pub fn safe_file_name(name: &str) -> String {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let cleaned: String = base.chars().map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c }).collect();
+    let cleaned = cleaned.trim().trim_end_matches('.').trim().to_string();
+    let reserved = ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "LPT1", "LPT2", "LPT3"];
+    let stem = cleaned.split('.').next().unwrap_or_default().to_ascii_uppercase();
+    if cleaned.is_empty() || cleaned == "." || cleaned == ".." { "piece-jointe".into() } else if reserved.contains(&stem.as_str()) { format!("_{cleaned}") } else { cleaned }
+}
+
+/// Chemin libre dans `dir` : `nom.ext`, sinon `nom (2).ext`, `nom (3).ext`…
+pub fn free_path(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let first = dir.join(name);
+    if !first.exists() { return first; }
+    let (stem, ext) = match name.rfind('.') { Some(i) if i > 0 => (&name[..i], &name[i..]), _ => (name, "") };
+    (2..).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists()).unwrap()
+}
+
 fn arr(v: &Value) -> &[Value] { v.as_array().map(|a| a.as_slice()).unwrap_or_default() }
 fn opt(a: &Value, k: &str) -> Value { a.get(k).cloned().unwrap_or(Value::Null) }
 
@@ -139,6 +160,47 @@ pub fn tools() -> Vec<Tool> {
             };
             out.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
             Ok(out)
+        }));
+
+    t.push(read(J, "jira_piece_jointe_telecharger", "Télécharger des pièces jointes",
+        "Enregistre les pièces jointes d’un ticket (toutes, ou celles nommées) dans un dossier local ; un fichier du même nom n’est pas écrasé (« nom (2).ext »). 200 Mo au plus par fichier.",
+        vec![
+            ("ticket", key_s()),
+            ("dossier", z::string().min(1).describe("Dossier local, chemin absolu (créé s’il n’existe pas)")),
+            ("noms", z::array(z::string().min(1)).optional().describe("Noms de fichier ou ids des pièces jointes (voir jira_ticket_lire) ; toutes si absent")),
+        ],
+        |a, http| async move {
+            let key = issue_key(&a.string("ticket"))?;
+            let dir = std::path::PathBuf::from(a.string("dossier"));
+            if !dir.is_absolute() { anyhow::bail!("Dossier : chemin absolu attendu ({}).", dir.display()); }
+            let i = http.get(&format!("rest/api/2/issue/{key}"), vec![("fields", json!("attachment"))]).await?;
+            let all: Vec<&Value> = arr(&i["fields"]["attachment"]).iter().collect();
+            if all.is_empty() { anyhow::bail!("{key} n'a aucune pièce jointe."); }
+            let wanted: Vec<String> = a["noms"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(str::to_string)).collect();
+            let chosen: Vec<&Value> = if wanted.is_empty() {
+                all.clone()
+            } else {
+                let mut out = vec![];
+                for w in &wanted {
+                    match all.iter().find(|p| s(&p["filename"]) == *w || s(&p["id"]) == *w) {
+                        Some(p) => out.push(*p),
+                        None => {
+                            let names: Vec<String> = all.iter().map(|p| format!("{} (id {})", s(&p["filename"]), s(&p["id"]))).collect();
+                            anyhow::bail!("Pièce jointe « {w} » absente de {key}. Pièces jointes : {}.", names.join(", "));
+                        }
+                    }
+                }
+                out
+            };
+            std::fs::create_dir_all(&dir).map_err(|e| anyhow::anyhow!("Dossier {} : {e}", dir.display()))?;
+            let mut files = vec![];
+            for p in chosen {
+                let bytes = http.download(&s(&p["content"]), ATTACHMENT_MAX_BYTES).await?;
+                let path = free_path(&dir, &safe_file_name(&s(&p["filename"])));
+                std::fs::write(&path, &bytes).map_err(|e| anyhow::anyhow!("Écriture de {} : {e}", path.display()))?;
+                files.push(obj! { "nom" => p["filename"], "id" => p["id"], "chemin" => path.to_string_lossy(), "taille" => bytes.len(), "type" => p["mimeType"] });
+            }
+            Ok(obj! { "ticket" => key, "dossier" => dir.to_string_lossy(), "fichiers" => files })
         }));
 
     t.push(read(J, "jira_projets", "Projets, types et champs",
