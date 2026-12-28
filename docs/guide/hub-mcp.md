@@ -65,7 +65,7 @@ l'élément.
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `gitlab_projets_chercher`, `gitlab_projet`                                      | `gitlab_mr_commenter` : commentaire **global**, ou **positionné sur une ligne ou une plage** du diff |
 | `gitlab_arborescence`, `gitlab_fichier_lire`, `gitlab_code_chercher`            | `gitlab_discussion_repondre`, `gitlab_discussion_resoudre`                                           |
-| `gitlab_commits`, `gitlab_commit_lire`, `gitlab_branches`                       | `gitlab_mr_creer`                                                                                    |
+| `gitlab_commits`, `gitlab_commit_lire`, `gitlab_branches`                       | `gitlab_mr_creer`, `gitlab_mr_modifier`                                                              |
 | `gitlab_mr_lister`, `gitlab_mr_lire`, `gitlab_mr_diff`, `gitlab_mr_discussions` | `gitlab_issue_creer`, `gitlab_issue_commenter`                                                       |
 | `gitlab_issues_lister`, `gitlab_issue_lire`                                     | `gitlab_pipeline_relancer`, `gitlab_job_relancer`                                                    |
 | `gitlab_pipelines_lister`, `gitlab_pipeline_lire`, `gitlab_job_log`             |                                                                                                      |
@@ -75,6 +75,12 @@ l'élément.
 Le côté `ancien` désigne une ligne supprimée. Une _ligne de fin_ commente une plage. Ocekour
 calcule lui-même la position GitLab. Si la ligne n'est pas dans les modifications de la MR,
 l'agent reçoit la liste des lignes commentables au lieu d'un commentaire mal placé.
+
+**Modifier une MR** (`gitlab_mr_modifier`) : seuls les paramètres donnés changent. Titre,
+description (remplacée, signée « via Ocekour »), branche cible, libellés (remplacés, ajoutés
+ou retirés), assignés et relecteurs (par nom d'utilisateur, `[]` pour tout retirer), brouillon
+(`Draft:` ajouté ou retiré du titre), fermeture ou réouverture, suppression de la branche
+source et squash à la fusion.
 
 Approuver et merger une MR ne sont **pas** proposés.
 
@@ -87,6 +93,13 @@ Approuver et merger une MR ne sont **pas** proposés.
 | `jira_projets` : projets, types, champs obligatoires                               | `jira_transition` : changement de statut, par nom     |
 | `jira_transitions`, `jira_utilisateurs`                                            | `jira_assigner` (`moi`, `personne` ou un identifiant) |
 | `jira_tableaux`, `jira_sprints`, `jira_sprint_tickets`                             | `jira_temps_saisir` (temps passé)                     |
+| `jira_piece_jointe_telecharger` : pièces jointes enregistrées dans un dossier local |                                                       |
+
+**Pièces jointes** : `jira_piece_jointe_telecharger` enregistre toutes les pièces jointes d'un
+ticket, ou celles nommées (nom de fichier ou id, voir `jira_ticket_lire`), dans un dossier local
+(chemin absolu, créé si besoin). Un fichier du même nom n'est pas écrasé (`nom (2).ext`),
+200 Mo au plus par fichier. Par sécurité, le jeton n'est envoyé qu'au serveur Jira : un lien de
+pièce jointe vers un autre serveur est refusé.
 
 L'agent écrit en **Markdown**, qu'Ocekour convertit au format de Jira. Il peut aussi envoyer
 du texte Jira tel quel avec `format: wiki`.

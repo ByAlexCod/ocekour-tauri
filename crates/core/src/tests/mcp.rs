@@ -210,6 +210,6 @@ fn tous_les_outils_sont_implementes() {
     let count = names.len();
     names.dedup();
     assert_eq!(names.len(), count, "noms d'outils en double");
-    assert_eq!(count, 94, "{names:?}");
+    assert_eq!(count, 96, "{names:?}");
 }
 
