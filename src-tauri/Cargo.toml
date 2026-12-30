@@ -40,7 +40,7 @@ http-body-util = "0.1"
 bytes = "1"
 tokio-stream = "0.1"
 parking_lot = "0.12"
-rfd = { version = "0.16", default-features = false }
+rfd = { version = "0.18", default-features = false }
 arboard = { version = "3", default-features = false }
 notify-rust = { version = "4", default-features = false }
 
