@@ -26,9 +26,70 @@ pub struct Recorded {
     pub headers: HashMap<String, String>,
 }
 
+/// Diagramme draw.io de la page 200 (macro telle que l'application draw.io l'écrit).
+pub const FAKE_DRAWIO_MACRO: &str = r#"<ac:structured-macro ac:name="drawio" ac:schema-version="1" ac:macro-id="7f1c2a9e-0d3b-4c55-9a51-3e2f8a6b1c01"><ac:parameter ac:name="border">true</ac:parameter><ac:parameter ac:name="diagramName">archi</ac:parameter><ac:parameter ac:name="simpleViewer">false</ac:parameter><ac:parameter ac:name="width" /><ac:parameter ac:name="links">auto</ac:parameter><ac:parameter ac:name="tbstyle">top</ac:parameter><ac:parameter ac:name="lbox">true</ac:parameter><ac:parameter ac:name="diagramWidth">302</ac:parameter><ac:parameter ac:name="revision">1</ac:parameter></ac:structured-macro>"#;
+
+/// Modèle du diagramme « archi » (stocké compressé, comme draw.io le fait).
+pub const FAKE_DRAWIO_MODEL: &str = r#"<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="front" value="Front" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="120" height="60" as="geometry"/></mxCell><mxCell id="api" value="API" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="180" y="0" width="120" height="60" as="geometry"/></mxCell><mxCell id="e1" value="REST" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="1" source="front" target="api"><mxGeometry relative="1" as="geometry"/></mxCell></root></mxGraphModel>"#;
+
+pub fn fake_drawio_page() -> String {
+    format!(
+        r#"<h1>Architecture</h1><p>Intro du système.</p>{FAKE_DRAWIO_MACRO}<h2>Flux</h2><p>Statut : <ac:structured-macro ac:name="status"><ac:parameter ac:name="title">VALIDÉ</ac:parameter></ac:structured-macro></p><ac:structured-macro ac:name="toc" />"#
+    )
+}
+
+#[derive(Debug, Clone)]
+pub struct FakeAttachment {
+    pub id: String,
+    pub title: String,
+    pub media_type: String,
+    /// Contenu de chaque version (version n = index n - 1).
+    pub versions: Vec<Vec<u8>>,
+}
+
+/// Page Confluence 200 (« Architecture », avec diagramme draw.io) et page 300 (diagramme inclus).
+#[derive(Debug, Clone)]
+pub struct FakeConfluence {
+    pub storage: String,
+    pub version: i64,
+    pub attachments: Vec<FakeAttachment>,
+    pub next_id: i64,
+}
+
+impl Default for FakeConfluence {
+    fn default() -> Self {
+        let file = format!(r#"<mxfile host="Confluence"><diagram id="p1" name="Vue">{}</diagram></mxfile>"#, crate::services::drawio::deflate(FAKE_DRAWIO_MODEL));
+        FakeConfluence {
+            storage: fake_drawio_page(),
+            version: 7,
+            attachments: vec![
+                FakeAttachment { id: "att10".into(), title: "archi".into(), media_type: crate::services::drawio::MEDIA_TYPE.into(), versions: vec![file.into_bytes()] },
+                FakeAttachment { id: "att11".into(), title: "archi.png".into(), media_type: "image/png".into(), versions: vec![b"\x89PNG".to_vec()] },
+            ],
+            next_id: 20,
+        }
+    }
+}
+
+impl FakeConfluence {
+    pub fn attachment(&self, title: &str) -> Option<&FakeAttachment> { self.attachments.iter().find(|a| a.title == title) }
+}
+
+/// Fichier envoyé en multipart : nom, type de média, contenu.
+pub fn parse_multipart(body: &[u8]) -> Option<(String, String, Vec<u8>)> {
+    let text = String::from_utf8_lossy(body);
+    let boundary = text.lines().next()?.trim().to_string();
+    let part = text.split(boundary.as_str()).find(|p| p.contains("name=\"file\""))?;
+    let name = regex::Regex::new(r#"filename="([^"]*)""#).unwrap().captures(part)?[1].to_string();
+    let media = regex::Regex::new(r"Content-Type: ([^\r\n]+)").unwrap().captures(part)?[1].to_string();
+    let content = part.split_once("\r\n\r\n")?.1;
+    Some((name, media, content.strip_suffix("\r\n").unwrap_or(content).as_bytes().to_vec()))
+}
+
 pub struct FakeServices {
     pub url: String,
     pub requests: Arc<Mutex<Vec<Recorded>>>,
+    pub confluence: Arc<Mutex<FakeConfluence>>,
     _server: TestServer,
 }
 
@@ -154,6 +215,79 @@ fn confluence(method: &str, path: &str, body: &Value, authorized: bool, version:
     }
 }
 
+fn att_json(a: &FakeAttachment) -> Value {
+    json!({
+        "id": a.id, "title": a.title, "version": { "number": a.versions.len() },
+        "metadata": { "mediaType": a.media_type }, "extensions": { "mediaType": a.media_type, "fileSize": a.versions.last().map(Vec::len) },
+        "_links": { "download": format!("/download/attachments/200/{}?version={}&api=v2", a.title, a.versions.len()) },
+    })
+}
+
+/// Pages 200 (diagramme draw.io) et 300 (diagramme inclus depuis la 200).
+fn confluence_drawio(method: &str, path: &str, body: &Value, raw: &[u8], query: &HashMap<String, String>, state: &Mutex<FakeConfluence>) -> Reply {
+    let mut st = state.lock();
+    let page = |st: &FakeConfluence| json!({
+        "id": "200", "type": "page", "title": "Architecture", "space": { "key": "DEV" },
+        "version": { "number": st.version, "when": "2026-12-01T10:00:00Z", "by": { "displayName": "Bob" } },
+        "body": { "storage": { "value": st.storage } }, "_links": { "webui": "/display/DEV/Architecture" },
+    });
+    let decoded = percent_encoding::percent_decode_str(path).decode_utf8_lossy().to_string();
+    match (method, decoded.as_str()) {
+        ("GET", "/rest/api/content/200") => json_reply(page(&st)),
+        ("PUT", "/rest/api/content/200") => {
+            if body["version"]["number"].as_i64() != Some(st.version + 1) {
+                return Some(Resp::Json(409, json!({ "message": "Version must be incremented on update." })));
+            }
+            st.version += 1;
+            st.storage = body["body"]["storage"]["value"].as_str().unwrap_or_default().to_string();
+            json_reply(page(&st))
+        }
+        ("POST", "/rest/api/content/200/label") | ("POST", "/rest/api/content/300/label") => json_reply(json!({ "results": [] })),
+        ("GET", "/rest/api/content/300") => json_reply(json!({
+            "id": "300", "type": "page", "title": "Vue globale", "space": { "key": "DEV" }, "version": { "number": 2 },
+            "body": { "storage": { "value": r#"<p>Voir :</p><ac:structured-macro ac:name="inc-drawio" ac:schema-version="1"><ac:parameter ac:name="diagramName">archi</ac:parameter><ac:parameter ac:name="pageId">200</ac:parameter><ac:parameter ac:name="revision">1</ac:parameter></ac:structured-macro>"# } },
+        })),
+        ("GET", "/rest/api/content/200/child/attachment") | ("GET", "/rest/api/content/300/child/attachment") => {
+            let on_200 = decoded.contains("/200/");
+            let list: Vec<Value> = st.attachments.iter().filter(|a| on_200 && query.get("filename").is_none_or(|f| *f == a.title)).map(att_json).collect();
+            json_reply(json!({ "results": list, "size": list.len() }))
+        }
+        ("POST", "/rest/api/content/200/child/attachment") => {
+            let (name, media, data) = parse_multipart(raw)?;
+            if st.attachment(&name).is_some() {
+                return Some(Resp::Json(400, json!({ "message": format!("Cannot add a new attachment with same file name as an existing attachment: {name}") })));
+            }
+            st.next_id += 1;
+            let a = FakeAttachment { id: format!("att{}", st.next_id), title: name, media_type: media, versions: vec![data] };
+            let out = att_json(&a);
+            st.attachments.push(a);
+            json_reply(json!({ "results": [out], "size": 1 }))
+        }
+        ("DELETE", x) if x.starts_with("/rest/api/content/att") => {
+            let id = x.trim_start_matches("/rest/api/content/").to_string();
+            let before = st.attachments.len();
+            st.attachments.retain(|a| a.id != id);
+            if st.attachments.len() == before { return Some(Resp::Json(404, json!({ "message": "No content found" }))); }
+            Some(Resp::Empty(204, vec![]))
+        }
+        ("POST", x) if x.starts_with("/rest/api/content/200/child/attachment/") && x.ends_with("/data") => {
+            let id = x.trim_start_matches("/rest/api/content/200/child/attachment/").trim_end_matches("/data").to_string();
+            let (_, media, data) = parse_multipart(raw)?;
+            let a = st.attachments.iter_mut().find(|a| a.id == id)?;
+            a.versions.push(data);
+            a.media_type = media;
+            json_reply(att_json(a))
+        }
+        ("GET", x) if x.starts_with("/download/attachments/200/") => {
+            let name = x.trim_start_matches("/download/attachments/200/");
+            let a = st.attachment(name)?;
+            let v: usize = query.get("version").and_then(|v| v.parse().ok()).unwrap_or(a.versions.len());
+            Some(Resp::Bytes(200, a.versions.get(v.checked_sub(1)?)?.clone(), vec![("content-type".into(), a.media_type.clone())]))
+        }
+        _ => None,
+    }
+}
+
 fn rocketchat(method: &str, path: &str, body: &Value) -> Reply {
     match (method, path) {
         ("GET", "/api/v1/me") => json_reply(json!({ "name": "Alex Martin", "username": "amartin" })),
@@ -178,10 +312,11 @@ pub async fn start_fake_services() -> FakeServices {
     let requests: Arc<Mutex<Vec<Recorded>>> = Arc::default();
     let base: Arc<Mutex<String>> = Arc::default();
     let version = Arc::new(AtomicI64::new(4));
+    let drawio: Arc<Mutex<FakeConfluence>> = Arc::default();
     let h = {
-        let (requests, base) = (requests.clone(), base.clone());
+        let (requests, base, drawio) = (requests.clone(), base.clone(), drawio.clone());
         handler(move |r: Req| {
-            let (requests, base, version) = (requests.clone(), base.lock().clone(), version.clone());
+            let (requests, base, version, drawio) = (requests.clone(), base.lock().clone(), version.clone(), drawio.clone());
             async move {
                 let body: Value = if r.body.is_empty() {
                     Value::Null
@@ -205,7 +340,10 @@ pub async fn start_fake_services() -> FakeServices {
                             jira(&method, &path, &body, &base)
                         }
                     }
-                    "confluence" => confluence(&method, &path, &body, auth == format!("Bearer {CONFLUENCE_TOKEN}"), &version),
+                    "confluence" if auth == format!("Bearer {CONFLUENCE_TOKEN}") => {
+                        confluence_drawio(&method, &path, &body, &r.body, &r.query, &drawio).or_else(|| confluence(&method, &path, &body, true, &version))
+                    }
+                    "confluence" => confluence(&method, &path, &body, false, &version),
                     "chat" => {
                         if r.header("x-auth-token") != Some(ROCKETCHAT_TOKEN) || r.header("x-user-id") != Some(ROCKETCHAT_USER) {
                             Some(Resp::Json(401, json!({ "status": "error", "message": "You must be logged in to do this." })))
@@ -221,5 +359,5 @@ pub async fn start_fake_services() -> FakeServices {
     };
     let server = start(0, None, h).await;
     *base.lock() = server.url.clone();
-    FakeServices { url: server.url.clone(), requests, _server: server }
+    FakeServices { url: server.url.clone(), requests, confluence: drawio, _server: server }
 }

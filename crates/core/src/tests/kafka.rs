@@ -185,7 +185,10 @@ async fn kafka_depuis_et_tout() {
 async fn kafka_suivi_en_direct() {
     if broker().is_none() { return; }
     let f = fixture().await;
-    let topic = format!("{}.commandes", f.run);
+    // Topic à part : les autres tests comptent les 30 messages de « commandes », et tournent en parallèle.
+    let topic = format!("{}.direct", f.run);
+    crate::kafka::client(&connection(&f.registry, "admin", json!({})), "admin-secret").create_topics(&[&topic], 3, 1).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
     let registry = f.registry.clone();
     let t = topic.clone();
     let during: Box<dyn FnOnce(Arc<Mutex<Vec<StreamEvent>>>) -> tokio::task::JoinHandle<()> + Send> = Box::new(move |events| {

@@ -2,6 +2,8 @@
 //! config.yaml, jeton chiffré), client HTTP, conversions, journal des écritures, outils MCP.
 
 pub mod confluence;
+pub mod drawio;
+pub mod drawio_schema;
 pub mod gitlab;
 pub mod http;
 pub mod jira;

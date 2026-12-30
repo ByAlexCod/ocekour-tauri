@@ -2,6 +2,23 @@
 
 [← Sommaire](README.md)
 
+## 2.7.0
+
+**Confluence : diagrammes draw.io**
+
+- Modifier le texte d'une page ne fait plus perdre ses diagrammes ni ses macros. En Markdown,
+  `confluence_page_lire` les remplace par des marqueurs (`⟦1 · diagramme draw.io « archi »⟧`)
+  que `confluence_page_modifier` remet à l'identique ; une modification qui en oublie un est
+  refusée. Pour en retirer un volontairement : paramètre `retirer`.
+- Nouveaux outils pour créer, lire, modifier et supprimer les diagrammes draw.io d'une page :
+  `confluence_diagramme_aide`, `confluence_diagramme_lire`, `confluence_diagramme_creer`,
+  `confluence_diagramme_modifier`, `confluence_diagramme_supprimer`.
+- L'agent décrit le diagramme en JSON simple, sans connaître draw.io : 36 formes nommées et
+  toutes celles de draw.io, placement automatique, exact au pixel ou relatif, conteneurs,
+  couleurs, polices, flèches, tracés, points d'accroche. Voir [Hub MCP](hub-mcp.md#diagrammes-drawio).
+- L'aperçu PNG du diagramme n'est pas régénéré par Ocekour (draw.io affiche le diagramme à
+  partir de son fichier).
+
 ## 2.6.1
 
 *La 2.6.0 n'a pas été publiée : son paquet n'avait pas été construit (version du code restée en 2.5.0). La 2.6.1 la remplace.*

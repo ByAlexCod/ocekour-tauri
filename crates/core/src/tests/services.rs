@@ -4,6 +4,7 @@
 use super::support::{assert_match, call, names, test_app};
 use crate::config::Tls;
 use crate::services::journal::Query;
+use crate::services::drawio;
 use crate::testing::fake_services::*;
 use serde_json::json;
 
@@ -246,4 +247,180 @@ fn brouillon_et_noms_de_fichier() {
     std::fs::write(dir.path().join("a.txt"), "x").unwrap();
     std::fs::write(dir.path().join("a (2).txt"), "x").unwrap();
     assert_eq!(free_path(dir.path(), "a.txt"), dir.path().join("a (3).txt"));
+}
+
+async fn confluence_app(fake: &FakeServices) -> super::support::TestApp {
+    let t = test_app("", true).await;
+    t.app.accounts.save("confluence", &format!("{}/confluence", fake.url), &tls()).unwrap();
+    t.app.accounts.set_token("confluence", CONFLUENCE_TOKEN, None).await.unwrap();
+    t.app.accounts.set_flags("confluence", None, Some(true)).unwrap();
+    t
+}
+
+/// Scénario : une page contient un diagramme draw.io ; l'agent ne modifie que le texte ; après
+/// l'édition, le diagramme est toujours là, à l'identique (macro, fichier, version affichée).
+#[tokio::test(flavor = "multi_thread")]
+async fn modifier_le_texte_garde_le_diagramme() {
+    let fake = start_fake_services().await;
+    let t = confluence_app(&fake).await;
+    let app = &t.app;
+
+    // Étant donné une page qui contient un diagramme…
+    let page = call(app, "confluence_page_lire", json!({ "page": "200" })).await;
+    assert!(!page.error, "{}", page.text);
+    let md = page.value["contenu"].as_str().unwrap().to_string();
+    assert_eq!(
+        md,
+        "# Architecture\n\nIntro du système.\n\n⟦1 · diagramme draw.io « archi »⟧\n\n## Flux\n\nStatut : ⟦2 · macro status⟧\n\n⟦3 · macro toc⟧"
+    );
+    assert_match(&page.value["diagrammes"], &json!([{ "nom": "archi", "type": "drawio", "revision": 1, "marqueur": "⟦1 · diagramme draw.io « archi »⟧" }]));
+
+    // … quand l'agent ne modifie que le texte…
+    fake.clear();
+    let edited = md.replace("Intro du système.", "Introduction **mise à jour** du système.");
+    let done = call(app, "confluence_page_modifier", json!({ "page": "200", "version": 7, "contenu": edited })).await;
+    assert!(!done.error, "{}", done.text);
+
+    // … alors le diagramme est toujours présent, à l'identique.
+    let after = fake.confluence.lock().storage.clone();
+    assert_eq!(
+        after,
+        format!(
+            "<h1>Architecture</h1>\n<p>Introduction <strong>mise à jour</strong> du système.</p>\n{FAKE_DRAWIO_MACRO}\n<h2>Flux</h2>\n<p>Statut : <ac:structured-macro ac:name=\"status\"><ac:parameter ac:name=\"title\">VALIDÉ</ac:parameter></ac:structured-macro></p>\n<ac:structured-macro ac:name=\"toc\" />"
+        )
+    );
+    assert_eq!(fake.confluence.lock().attachment("archi").unwrap().versions.len(), 1, "fichier du diagramme intact");
+    assert!(fake.requests.lock().iter().all(|r| !r.path.contains("/child/attachment") || r.method == "GET"), "aucune pièce jointe touchée");
+    let relu = call(app, "confluence_page_lire", json!({ "page": "200" })).await;
+    assert!(relu.value["contenu"].as_str().unwrap().contains("⟦1 · diagramme draw.io « archi »⟧"));
+
+    // Marqueur oublié : refusé, page inchangée. Retrait explicite : accepté.
+    let sans = relu.value["contenu"].as_str().unwrap().replace("⟦1 · diagramme draw.io « archi »⟧", "");
+    let refused = call(app, "confluence_page_modifier", json!({ "page": "200", "version": 8, "contenu": sans })).await;
+    assert!(refused.error && refused.text.contains("ne contient plus : ⟦1 · diagramme draw.io « archi »⟧"), "{}", refused.text);
+    assert_eq!(fake.confluence.lock().storage, after);
+    // Format stockage sans le diagramme : refusé aussi.
+    let raw = call(app, "confluence_page_modifier", json!({ "page": "200", "version": 8, "format": "stockage", "contenu": "<p>tout neuf</p>" })).await;
+    assert!(raw.error && raw.text.contains("archi"), "{}", raw.text);
+    assert_eq!(fake.confluence.lock().storage, after);
+    // Diagramme déplacé (marqueur en tête) : déplacé à l'identique.
+    let moved = format!("⟦1⟧\n\n{}", sans);
+    let ok = call(app, "confluence_page_modifier", json!({ "page": "200", "version": 8, "contenu": moved })).await;
+    assert!(!ok.error, "{}", ok.text);
+    assert!(fake.confluence.lock().storage.starts_with(FAKE_DRAWIO_MACRO));
+    let gone = call(app, "confluence_page_modifier", json!({ "page": "200", "version": 9, "contenu": sans, "retirer": ["archi"] })).await;
+    assert!(!gone.error, "{}", gone.text);
+    assert!(!fake.confluence.lock().storage.contains("drawio"));
+    assert!(fake.confluence.lock().storage.contains("ac:name=\"toc\""), "les autres macros restent");
+
+    // Nouvelle page avec des marqueurs : refusé (ils désignent une page existante).
+    let create = call(app, "confluence_page_creer", json!({ "espace": "DEV", "titre": "Copie", "contenu": md })).await;
+    assert!(create.error && create.text.contains("confluence_diagramme_creer"), "{}", create.text);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn diagrammes_drawio_creer_lire_modifier_supprimer() {
+    let fake = start_fake_services().await;
+    let t = confluence_app(&fake).await;
+    let app = &t.app;
+    let tools = names(app).await;
+    for n in ["confluence_diagramme_aide", "confluence_diagramme_lire", "confluence_diagramme_creer", "confluence_diagramme_modifier", "confluence_diagramme_supprimer"] {
+        assert!(tools.contains(&n.to_string()), "{n}");
+    }
+
+    // Aide : tout ce qu'il faut pour dessiner sans connaître draw.io.
+    let aide = call(app, "confluence_diagramme_aide", json!({})).await;
+    assert!(aide.value["formes"]["cylindre"].is_string() && aide.value["fleches"]["erZeroOuPlusieurs"].is_string(), "{}", aide.text);
+    assert_eq!(aide.value["exemples"].as_array().unwrap().len(), 3);
+
+    // Lecture : fichier compressé décodé, schéma (positions, styles, liens).
+    let lu = call(app, "confluence_diagramme_lire", json!({ "page": "200", "xml": true })).await;
+    assert!(!lu.error, "{}", lu.text);
+    assert_match(&lu.value, &json!({
+        "nom": "archi", "type": "drawio", "revision": 1,
+        "schema": {
+            "titre": "Vue",
+            "formes": [
+                { "id": "front", "texte": "Front", "x": 0.0, "y": 0.0, "largeur": 120.0, "hauteur": 60.0, "style": "rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;" },
+                { "id": "api", "texte": "API" },
+            ],
+            "liens": [{ "de": "front", "vers": "api", "texte": "REST" }],
+        },
+    }));
+    assert!(lu.value["xml"].as_str().unwrap().contains(FAKE_DRAWIO_MODEL), "xml décompressé");
+    // Diagramme inclus : lu depuis sa page d'origine ; modification renvoyée vers celle-ci.
+    let inclus = call(app, "confluence_diagramme_lire", json!({ "page": "300" })).await;
+    assert_match(&inclus.value, &json!({ "type": "inc-drawio", "page": "300", "pageSource": "200" }));
+    let inc_mod = call(app, "confluence_diagramme_modifier", json!({ "page": "300", "schema": lu.value["schema"] })).await;
+    assert!(inc_mod.error && inc_mod.text.contains("inclus depuis la page 200"), "{}", inc_mod.text);
+
+    // Modification par schéma : une forme ajoutée ; l'existant garde position et style.
+    let mut schema = lu.value["schema"].clone();
+    schema["formes"].as_array_mut().unwrap().push(json!({ "id": "bdd", "texte": "PostgreSQL", "forme": "cylindre", "aDroiteDe": "api", "ecart": 60, "couleur": "vert" }));
+    schema["liens"].as_array_mut().unwrap().push(json!({ "de": "api", "vers": "bdd", "trait": "pointilles" }));
+    let text_before = fake.confluence.lock().storage.replace(FAKE_DRAWIO_MACRO, "");
+    let modif = call(app, "confluence_diagramme_modifier", json!({ "page": "200", "schema": schema })).await;
+    assert!(!modif.error, "{}", modif.text);
+    assert_match(&modif.value, &json!({ "diagramme": "archi", "revision": 2, "version": 8 }));
+    {
+        let st = fake.confluence.lock();
+        let att = st.attachment("archi").unwrap();
+        assert_eq!((att.versions.len(), att.media_type.as_str()), (2, "application/vnd.jgraph.mxfile"));
+        let file = String::from_utf8(att.versions[1].clone()).unwrap();
+        assert!(file.contains(r#"<mxCell id="front" value="Front" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="120" height="60" as="geometry"/>"#), "{file}");
+        assert!(file.contains(r#"<mxCell id="bdd" value="PostgreSQL""#) && file.contains("shape=cylinder3") && file.contains(r#"x="360""#), "{file}");
+        assert!(st.storage.contains(r#"<ac:parameter ac:name="revision">2</ac:parameter>"#), "{}", st.storage);
+        assert!(st.storage.contains(r#"<ac:parameter ac:name="diagramWidth">472</ac:parameter>"#), "{}", st.storage);
+        assert_eq!(drawio::diagrams(&st.storage).len(), 1);
+        let text_after = drawio::protect(&st.storage).storage;
+        assert_eq!(text_after, drawio::protect(&format!("<h1>Architecture</h1><p>Intro du système.</p>{FAKE_DRAWIO_MACRO}{}", &text_before[text_before.find("<h2>").unwrap()..])).storage, "texte de la page inchangé");
+    }
+    let relu = call(app, "confluence_diagramme_lire", json!({ "page": "200" })).await;
+    assert_eq!(relu.value["revision"], json!(2));
+    assert_eq!(relu.value["schema"]["formes"].as_array().unwrap().len(), 3);
+
+    // Création après un titre, par schéma ; nom déjà pris : refusé.
+    let cree = call(app, "confluence_diagramme_creer", json!({
+        "page": "200", "nom": "flux", "apresTitre": "Flux",
+        "schema": { "formes": [{ "id": "a", "texte": "Commande" }, { "id": "b", "texte": "Paiement", "forme": "losange" }], "liens": [{ "de": "a", "vers": "b" }] },
+    })).await;
+    assert!(!cree.error, "{}", cree.text);
+    assert_match(&cree.value, &json!({ "diagramme": "flux", "revision": 1, "version": 9 }));
+    {
+        let st = fake.confluence.lock();
+        let att = st.attachment("flux").unwrap();
+        assert_eq!(att.media_type, "application/vnd.jgraph.mxfile");
+        assert!(String::from_utf8_lossy(&att.versions[0]).contains("rhombus"));
+        let flux = drawio::diagrams(&st.storage).into_iter().find(|d| d.name == "flux").unwrap();
+        assert_eq!((flux.kind.as_str(), flux.revision), ("drawio", Some(1)));
+        assert!(st.storage.contains("<h2>Flux</h2><ac:structured-macro ac:name=\"drawio\""), "{}", st.storage);
+    }
+    let twice = call(app, "confluence_diagramme_creer", json!({ "page": "200", "nom": "flux", "xml": FAKE_DRAWIO_MODEL })).await;
+    assert!(twice.error && twice.text.contains("déjà un diagramme « flux »"), "{}", twice.text);
+    let bad_title = call(app, "confluence_diagramme_creer", json!({ "page": "200", "nom": "x", "apresTitre": "Inexistant", "xml": FAKE_DRAWIO_MODEL })).await;
+    assert!(bad_title.error && bad_title.text.contains("« Architecture », « Flux »"), "{}", bad_title.text);
+    assert!(fake.confluence.lock().attachment("x").is_none(), "rien d'envoyé si la page ne peut pas être modifiée");
+    // Création par XML brut.
+    let xml = call(app, "confluence_diagramme_creer", json!({ "page": "200", "nom": "brut", "position": "debut", "xml": FAKE_DRAWIO_MODEL })).await;
+    assert!(!xml.error, "{}", xml.text);
+    assert!(fake.confluence.lock().storage.starts_with("<ac:structured-macro ac:name=\"drawio\""));
+    let neither = call(app, "confluence_diagramme_creer", json!({ "page": "200", "nom": "vide" })).await;
+    assert!(neither.error && neither.text.contains("« schema »"), "{}", neither.text);
+
+    // Plusieurs diagrammes : le nom devient obligatoire pour lire.
+    let ambigu = call(app, "confluence_diagramme_lire", json!({ "page": "200" })).await;
+    assert!(ambigu.error && ambigu.text.contains("précisez « nom »"), "{}", ambigu.text);
+
+    // Suppression : macro retirée, fichiers gardés ; avec supprimerFichiers, fichiers supprimés.
+    let sup = call(app, "confluence_diagramme_supprimer", json!({ "page": "200", "nom": "flux" })).await;
+    assert!(!sup.error, "{}", sup.text);
+    assert!(!fake.confluence.lock().storage.contains(">flux<"));
+    assert!(fake.confluence.lock().attachment("flux").is_some());
+    let sup2 = call(app, "confluence_diagramme_supprimer", json!({ "page": "200", "nom": "archi", "supprimerFichiers": true })).await;
+    assert_match(&sup2.value, &json!({ "fichiersSupprimes": ["archi", "archi.png"] }));
+    assert!(fake.confluence.lock().attachment("archi").is_none() && fake.confluence.lock().attachment("archi.png").is_none());
+    assert!(fake.confluence.lock().storage.contains("<h1>Architecture</h1>"), "texte gardé");
+    // Journal : chaque écriture est tracée.
+    let journal: Vec<String> = app.journal.list(&Query::default()).0.into_iter().map(|e| e.tool).collect();
+    for n in ["confluence_diagramme_modifier", "confluence_diagramme_creer", "confluence_diagramme_supprimer"] { assert!(journal.contains(&n.to_string()), "{n}"); }
 }
