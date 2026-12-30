@@ -70,6 +70,8 @@ pub enum Body {
     None,
     Json(Value),
     Text(String),
+    /// Corps brut et son type (`multipart/form-data; boundary=…`).
+    Raw(Vec<u8>, String),
 }
 
 impl ServiceHttp {
@@ -99,6 +101,15 @@ impl ServiceHttp {
     pub async fn put(&self, path: &str, body: Option<Value>, query: Query) -> Result<Value> {
         self.request("PUT", path, query, body.map(Body::Json).unwrap_or(Body::None), false).await
     }
+
+    /// Envoi d'un fichier en `multipart/form-data` (pièce jointe Confluence) : champ `file`
+    /// avec son type de média (Confluence l'enregistre tel quel), plus des champs texte.
+    pub async fn upload(&self, path: &str, file_name: &str, media_type: &str, bytes: &[u8], fields: &[(&str, &str)]) -> Result<Value> {
+        let (body, kind) = multipart(file_name, media_type, bytes, fields);
+        self.request("POST", path, vec![], Body::Raw(body, kind), false).await
+    }
+
+    pub async fn delete(&self, path: &str) -> Result<Value> { self.request("DELETE", path, vec![], Body::None, false).await }
 
     /// Requête ; `text` = réponse texte (renvoyée en `Value::String`).
     pub async fn request(&self, method: &str, path: &str, query: Query, body: Body, text: bool) -> Result<Value> {
@@ -130,6 +141,7 @@ impl ServiceHttp {
             Body::None => req,
             Body::Json(v) => req.header("Content-Type", "application/json; charset=utf-8").body(v.to_string()),
             Body::Text(t) => req.header("Content-Type", "text/plain").body(t),
+            Body::Raw(bytes, kind) => req.header("Content-Type", kind).body(bytes),
         };
         let res = req.send().await.map_err(|e| {
             if e.is_timeout() {
@@ -226,4 +238,18 @@ mod tests {
         assert_eq!(message_of(r#"{"errorMessages":["Issue does not exist"],"errors":{"summary":"required"}}"#), "Issue does not exist ; summary : required");
         assert_eq!(message_of("<html><body><h1>Erreur</h1>  serveur</body></html>"), "Erreur serveur");
     }
+}
+
+/// Corps `multipart/form-data` : un fichier (`file`) puis des champs texte.
+pub fn multipart(file_name: &str, media_type: &str, bytes: &[u8], fields: &[(&str, &str)]) -> (Vec<u8>, String) {
+    let boundary = format!("----ocekour{}", uuid::Uuid::new_v4().simple());
+    let name: String = file_name.chars().map(|c| if c == '"' || c == '\r' || c == '\n' { '_' } else { c }).collect();
+    let mut body = Vec::with_capacity(bytes.len() + 512);
+    body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: {media_type}\r\n\r\n").as_bytes());
+    body.extend_from_slice(bytes);
+    for (k, v) in fields {
+        body.extend_from_slice(format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}").as_bytes());
+    }
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    (body, format!("multipart/form-data; boundary={boundary}"))
 }

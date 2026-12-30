@@ -113,6 +113,65 @@ du texte Jira tel quel avec `format: wiki`.
 | `confluence_espace` : espaces, pages racines, sous-pages | `confluence_commenter`                                                                                      |
 | `confluence_pieces_jointes` (contenu des fichiers texte) |                                                                                                             |
 
+#### Pages avec diagrammes ou macros : rien ne se perd
+
+En Markdown, `confluence_page_lire` remplace chaque élément que le Markdown ne sait pas
+représenter (diagramme draw.io, macro de statut, image, tableau Jira…) par un **marqueur** :
+
+```markdown
+# Architecture
+
+Intro du système.
+
+⟦1 · diagramme draw.io « archi »⟧
+
+## Flux
+
+Statut : ⟦2 · macro status⟧
+```
+
+Quand l'agent renvoie la page avec `confluence_page_modifier`, chaque marqueur est remis
+**à l'identique** (même XML, au caractère près). L'agent peut modifier le texte autour, et
+déplacer un marqueur. Si un marqueur manque, la modification est **refusée** : pour enlever
+volontairement un élément, l'agent le nomme dans `retirer` (numéro du marqueur ou nom du
+diagramme). Un marqueur inconnu ou en double est refusé aussi. En `format: stockage`, une
+modification qui fait disparaître un diagramme est refusée de la même façon. Une nouvelle page
+(`confluence_page_creer`) ne peut pas contenir de marqueur.
+
+#### Diagrammes draw.io
+
+| Lecture                                                                         | Écriture (si autorisée)                                                                                     |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `confluence_diagramme_aide` : le format, toutes les options, des exemples       | `confluence_diagramme_creer` : ajoute un diagramme à une page, au début, à la fin ou après un titre         |
+| `confluence_diagramme_lire` : un diagramme d'une page, en schéma simple (+ XML) | `confluence_diagramme_modifier` : remplace le contenu d'un diagramme ; le texte de la page n'est pas touché |
+|                                                                                 | `confluence_diagramme_supprimer` : retire le diagramme de la page (et, sur demande, ses fichiers joints)    |
+
+L'agent n'a pas besoin de connaître draw.io : il décrit le diagramme en **JSON simple**
+(des formes, des liens entre elles), et Ocekour écrit le fichier draw.io. `confluence_diagramme_aide`
+lui donne tout le format et trois exemples complets.
+
+- **36 formes** nommées (rectangle, losange, cylindre, nuage, acteur, document, classe UML,
+  conteneur, zone…), toutes les formes draw.io (`mxgraph.aws4…`, `mxgraph.kubernetes…`) et les images.
+- **Placement** automatique (en couches, dans le sens des liens), **exact** (`x`, `y`, `largeur`,
+  `hauteur`, au pixel) ou **relatif** (`aDroiteDe`, `sous`, `ecart`, `aligner`) ; formes imbriquées
+  dans des conteneurs.
+- **Mise en forme** : couleurs nommées ou `#hex`, dégradés, contour, épaisseur, pointillés,
+  arrondi, ombre, opacité, rotation, police, taille, gras, italique, alignements, texte HTML.
+- **Liens** : tracé (orthogonal, arrondi, droit, courbe, entité…), 15 flèches (UML, entité-relation),
+  points d'accroche (`sortie`, `entree`), points de passage, texte.
+- Hyperliens et infobulles sur les formes ; `style` brut de draw.io pour tout le reste.
+
+Pour **modifier** un diagramme, l'agent le lit (`confluence_diagramme_lire`), change le schéma
+et le renvoie : les positions et les styles lus sont gardés, donc l'apparence aussi. Il peut
+aussi envoyer le XML draw.io tel quel (`xml`). Les autres pages du fichier draw.io sont gardées.
+
+Ocekour enregistre une nouvelle version du fichier joint du diagramme et met à jour la page
+(révision du diagramme). L'**aperçu PNG** joint à la page n'est pas régénéré : draw.io pour
+Confluence Data Center affiche le diagramme à partir de son fichier. Si votre version affiche
+l'aperçu, il se met à jour à la prochaine ouverture du diagramme dans l'éditeur draw.io.
+Un diagramme **inclus** depuis une autre page (`inc-drawio`) se lit, mais se modifie sur sa
+page d'origine.
+
 ### Rocket.Chat
 
 | Lecture                                      | Écriture (si autorisée)                                                  |
