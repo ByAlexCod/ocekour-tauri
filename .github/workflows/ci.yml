@@ -56,7 +56,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev python3-venv postgresql-client
       # Distributions Kafka gardées entre deux runs (archive.apache.org est lent).
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ${{ env.CI_DIR }}/kafka/kafka_2.13-*
@@ -112,7 +112,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ env.XWIN_CACHE_DIR }}
           key: xwin-v1
